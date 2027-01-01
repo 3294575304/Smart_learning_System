@@ -19,6 +19,7 @@ export type RecordKind = "teachers" | "students" | "history";
 export type Dialog =
   | { kind: "school"; school?: School }
   | { kind: "created"; schoolId: string; name: string }
+  | { kind: "journey"; school: School }
   | {
       kind: "more" | "details" | "pause" | "resume" | "terminate";
       school: School;
@@ -64,6 +65,80 @@ export function adminState(a: Admin, s?: School) {
         : a.mustChangePassword
           ? "待改密"
           : "已启用";
+}
+
+export const adminStates = [
+  "全部",
+  "已启用",
+  "待激活",
+  "待改密",
+  "已停用",
+  "学校已暂停",
+] as const;
+export const adminPageSizes = [6, 12, 24] as const;
+export type AdminFilters = {
+  keyword: string;
+  schoolId: string;
+  status: (typeof adminStates)[number];
+  page: number;
+  size: (typeof adminPageSizes)[number];
+};
+export const defaultAdminFilters: AdminFilters = {
+  keyword: "",
+  schoolId: "",
+  status: "全部",
+  page: 1,
+  size: 12,
+};
+
+export function adminDirectoryPage(
+  admins: Admin[],
+  schools: ReadonlyMap<string, School>,
+  filters: AdminFilters,
+) {
+  const { schoolId, status, size } = filters;
+  const keyword = filters.keyword.trim().toLowerCase();
+  const counts = new Map<AdminFilters["status"], number>();
+  const matches: Admin[] = [];
+  // 本校名册按创建时间正序。跨校目录反向遍历，让新账号优先显示，不改变交接顺序。
+  for (let i = admins.length - 1; i >= 0; i--) {
+    const admin = admins[i];
+    if (schoolId && admin.schoolId !== schoolId) continue;
+    const school = schools.get(admin.schoolId ?? "");
+    if (
+      keyword &&
+      ![admin.displayName, admin.email, school?.name].some((v) =>
+        v?.toLowerCase().includes(keyword),
+      )
+    )
+      continue;
+    const label = adminState(admin, school);
+    counts.set("全部", (counts.get("全部") ?? 0) + 1);
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+    if (status === "全部" || status === label) matches.push(admin);
+  }
+  const result = slicePage(matches, filters.page, size);
+  const firstPage = Math.max(
+    1,
+    Math.min(result.page - 1, result.totalPages - 2),
+  );
+  return {
+    ...result,
+    total: matches.length,
+    states: adminStates.map((name) => ({ name, count: counts.get(name) ?? 0 })),
+    pages: Array.from(
+      { length: Math.min(result.totalPages, 3) },
+      (_, i) => firstPage + i,
+    ),
+  };
+}
+
+export function resizeAdminPage(
+  page: number,
+  oldSize: number,
+  newSize: number,
+) {
+  return Math.floor(((page - 1) * oldSize) / newSize) + 1;
 }
 export function schoolState(s: School) {
   return s.pausedAt
@@ -131,6 +206,25 @@ export function slicePage<T>(list: T[], page: number, size: number) {
     items: list.slice((current - 1) * size, current * size),
     totalPages,
     page: current,
+  };
+}
+export type AccountPosition = { page: number } | { adminId: string };
+export function schoolAccounts(members: Admin[], position: AccountPosition) {
+  const size = 4;
+  const target =
+    "adminId" in position
+      ? members.findIndex((a) => a.id === position.adminId)
+      : -1;
+  const requested =
+    "page" in position ? position.page : Math.floor(target / size) + 1;
+  const page = slicePage(members, requested, size);
+  const start = (page.page - 1) * size;
+  return {
+    ...page,
+    total: members.length,
+    first: members.length ? start + 1 : 0,
+    last: start + page.items.length,
+    reveal: target >= 0 ? target - start : -1,
   };
 }
 export function chinaDate(iso: string) {

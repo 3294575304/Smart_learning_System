@@ -91,7 +91,15 @@ test(
     `;
     const result = spawnSync(
       "powershell.exe",
-      ["-NoProfile", "-NonInteractive", "-Command", command],
+      // 仅在此测试子进程中允许运行本地脚本，不改动用户或系统策略。
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "RemoteSigned",
+        "-Command",
+        command,
+      ],
       {
         cwd: fileURLToPath(new URL("../../", import.meta.url)),
         encoding: "utf8",

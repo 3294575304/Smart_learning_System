@@ -1,3 +1,4 @@
+import { courseMaterials } from "./course-scope";
 import type { Cycle, Plan, State } from "./schemas";
 
 /**
@@ -266,13 +267,8 @@ export function previewMinimum(report: Pick<import("./calculation.mjs").Report, 
   return Math.min(...values);
 }
 
-export function courseProgress(plan: Pick<Plan,"courses">, cycle: Pick<Cycle,"submitted"|"bindings">) {
-  const total = plan.courses.length;
-  let received = 0, waitingSource = 0;
-  for (const {name} of plan.courses) {
-    if (cycle.submitted[name]) received++;
-    else if (cycle.bindings?.[name]) waitingSource++;
-  }
+export function courseProgress(plan: Parameters<typeof courseMaterials>[0], cycle: Parameters<typeof courseMaterials>[1]) {
+  const {totalCourses:total,reportCount:received,waitingSource}=courseMaterials(plan,cycle);
   return { total, received, waitingSource, missing: total - received - waitingSource, complete: total > 0 && received === total };
 }
 
@@ -304,7 +300,6 @@ export function publicationChecks(plan: State, cycle: Cycle, report: import("./c
     open.length > 0 && "跨院协作待确认",
     sourceProblems.length > 0 && "成绩来源异常",
     plan.points.some(p => p.supports.some(s => s.level === "待核对")) && "支撑等级待核对",
-    (!plan.approval?.submittedBy || plan.approval.status !== "已通过") && "方案待审批",
     !report.ready && "正式评价结果未就绪",
   ].filter(Boolean);
   return {reviewReady, issues, ready: issues.length === 0};

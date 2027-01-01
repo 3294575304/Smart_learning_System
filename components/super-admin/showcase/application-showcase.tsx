@@ -16,6 +16,7 @@ import {
   Minimize2,
   RefreshCw,
   Search,
+  ShieldCheck,
 } from "lucide-react";
 import { ChinaMap } from "./china-map";
 import type { ApplicationShowcaseData } from "@/services/super-admin/showcase";
@@ -25,15 +26,24 @@ const format = (count: number) => count.toLocaleString("zh-CN");
 
 export function ApplicationShowcase({
   data,
+  initialRegion,
 }: {
   data: ApplicationShowcaseData;
+  initialRegion?: string;
 }) {
   const root = useRef<HTMLElement>(null);
   const mapPanelRef = useRef<HTMLElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [selected, setSelected] = useState(data.ranking[0]?.code ?? "320000");
+  const [selected, setSelected] = useState(
+    initialRegion &&
+      (data.provinces.some((p) => p.code === initialRegion) ||
+        (initialRegion === "unlocated" && data.unlocated.length))
+      ? initialRegion
+      : (data.ranking[0]?.code ??
+          (data.unlocated.length ? "unlocated" : "320000")),
+  );
   const [hovered, setHovered] = useState<string | null>(null);
   const [keyword, setKeyword] = useState("");
   const [fullscreen, setFullscreen] = useState(false);
@@ -124,7 +134,7 @@ export function ApplicationShowcase({
           <p className={styles.overline}>智慧教育</p>
           <h1 id="showcase-title">系统应用情况</h1>
           <p className={styles.subtitle}>
-            全国高校接入情况，点击省份查看学校。
+            点击省份查看登记学校及管理员绑定情况。
           </p>
         </div>
         <div className={styles.actions}>
@@ -167,25 +177,38 @@ export function ApplicationShowcase({
       <div className={styles.metrics}>
         {[
           {
-            label: "接入高校",
+            label: "已登记学校",
             value: data.totalSchools,
             unit: "所",
             icon: Building2,
-            note: "已接入系统的高校",
+            note: "含已暂停 " + format(data.pausedSchools) + " 所",
+          },
+          {
+            label: "已绑定管理员",
+            value: data.boundSchools,
+            unit: "所",
+            icon: ShieldCheck,
+            note: format(data.totalSchools - data.boundSchools) + " 所待绑定",
           },
           {
             label: "覆盖地区",
             value: data.coveredProvinces,
             unit: "/ 34",
             icon: Globe2,
-            note: "全国 34 个省级地区",
+            note: data.unlocated.length
+              ? format(data.unlocated.length) + " 所地区待完善"
+              : "按省级地区去重",
           },
           {
             label: "师生账号",
             value: data.totalLearners,
             unit: "人",
             icon: GraduationCap,
-            note: "接入高校的教师与学生",
+            note:
+              "教师 " +
+              format(data.totalTeachers) +
+              " · 学生 " +
+              format(data.totalStudents),
           },
         ].map(({ label, value, unit, icon: Icon, note }) => (
           <article className={styles.metric} key={label}>
@@ -212,7 +235,7 @@ export function ApplicationShowcase({
             <div>
               <h2>高校分布</h2>
             </div>
-            <p>按接入高校数量着色</p>
+            <p>按登记学校数量着色</p>
           </div>
           <div className={styles.mapArea}>
             <div className={styles.mapHint} aria-live="polite">
@@ -233,11 +256,11 @@ export function ApplicationShowcase({
             />
           </div>
           <div className={styles.legend}>
-            <span>使用高校数量</span>
+            <span>登记学校数量</span>
             <span>0</span>
             <div />
             <span>{data.maxCount}</span>
-            <small>颜色越深，接入高校越多</small>
+            <small>颜色越深，登记学校越多</small>
           </div>
           <p className={styles.mapSource}>
             地图数据：
@@ -258,7 +281,7 @@ export function ApplicationShowcase({
           >
             <div className={styles.panelHeading}>
               <div>
-                <h2>接入高校</h2>
+                <h2>学校目录</h2>
               </div>
             </div>
             <label htmlFor="showcase-province" className="sr-only">
@@ -281,16 +304,9 @@ export function ApplicationShowcase({
                 </option>
               ) : null}
             </select>
-            <div className={styles.provinceSummary} aria-live="polite">
-              <div>
-                <p>所选地区</p>
-                <h3 id="selected-province-title">{regionName}</h3>
-              </div>
-              <strong>
-                {schools.length}
-                <span> 所高校</span>
-              </strong>
-            </div>
+            <h3 id="selected-province-title" className="sr-only">
+              {regionName}
+            </h3>
             {schools.length > 5 ? (
               <div className={styles.search}>
                 <Search className="size-4" aria-hidden="true" />
@@ -330,7 +346,16 @@ export function ApplicationShowcase({
                     <div>
                       <h4>{school.name}</h4>
                       <p>
-                        <span className={styles.connectedDot} /> 已接入
+                        <span
+                          className={
+                            school.paused || !school.hasAdmin
+                              ? styles.pending
+                              : styles.bound
+                          }
+                        >
+                          {school.paused ? "已暂停 · " : ""}
+                          {school.hasAdmin ? "已绑定管理员" : "待绑定管理员"}
+                        </span>
                         <span>· 教师账号 {format(school.teacherCount)} 人</span>
                         <span>· 学生账号 {format(school.studentCount)} 人</span>
                       </p>
@@ -338,8 +363,21 @@ export function ApplicationShowcase({
                         {new Date(school.joinedAt).toLocaleDateString("zh-CN", {
                           timeZone: "Asia/Shanghai",
                         })}{" "}
-                        接入
+                        登记
                       </small>
+                      {!fullscreen && (
+                        <Link
+                          prefetch={false}
+                          className={styles.usageLink}
+                          href={{
+                            pathname: "/super-admin/usage",
+                            query: { schoolId: school.id, region: selected },
+                          }}
+                          aria-label={school.name + "使用统计"}
+                        >
+                          使用统计 →
+                        </Link>
+                      )}
                     </div>
                   </article>
                 );
@@ -347,13 +385,13 @@ export function ApplicationShowcase({
               {visibleSchools.length === 0 ? (
                 <div className={styles.empty}>
                   <Building2 aria-hidden="true" />
-                  <p>{keyword ? "没有匹配的高校" : "暂无接入高校"}</p>
+                  <p>{keyword ? "没有匹配的高校" : "暂无登记学校"}</p>
                   <small>
                     {keyword
                       ? "请尝试其他关键词。"
                       : selected === "unlocated"
-                        ? "所有接入高校均已设置地区。"
-                        : "该地区暂无已接入高校。"}
+                        ? "所有登记学校均已设置地区。"
+                        : "该地区暂无登记学校。"}
                   </small>
                 </div>
               ) : null}
@@ -365,7 +403,7 @@ export function ApplicationShowcase({
           >
             <div className={styles.panelHeading}>
               <div>
-                <h2 id="showcase-ranking-title">各省接入数量</h2>
+                <h2 id="showcase-ranking-title">各省登记数量</h2>
               </div>
               <span className={styles.rankingTag}>前 6 名</span>
             </div>
@@ -397,14 +435,14 @@ export function ApplicationShowcase({
               </button>
             ))}
             {data.ranking.length === 0 ? (
-              <p className={styles.noRanking}>暂无已标注地区的接入高校。</p>
+              <p className={styles.noRanking}>暂无已标注地区的登记学校。</p>
             ) : null}
           </section>
         </aside>
       </div>
       <footer className={styles.footer}>
         <p>
-          统计范围：已绑定高校管理员的学校，每校计一次。
+          按学校 ID 去重，含未绑定管理员和已暂停的学校。
           {data.unlocated.length > 0 ? (
             <button type="button" onClick={() => selectProvince("unlocated")}>
               {data.unlocated.length} 所高校待完善地区

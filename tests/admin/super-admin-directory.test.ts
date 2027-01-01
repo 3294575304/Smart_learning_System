@@ -13,11 +13,16 @@ import {
 
 import {
   type Admin,
+  adminDirectoryPage,
+  adminPageSizes,
   adminState,
   canRemove,
   dateTime,
+  defaultAdminFilters,
   deriveSchools,
   matchesSchool,
+  resizeAdminPage,
+  schoolAccounts,
   schoolState,
   slicePage,
 } from "@/components/super-admin/directory-model";
@@ -130,6 +135,149 @@ function school(admins: Admin[], pausedAt: string | null = null) {
     ],
   })[0];
 }
+
+test("跨校目录的状态统计取自学校和关键词的交集，切换状态仍可查看各组数量", () => {
+  const members = [current, invited, reset, disabled];
+  const org = school(members);
+  const paused = { ...school([], now), id: "paused", name: "另一所学校" };
+  const lookup = new Map([
+    [org.id, org],
+    [paused.id, paused],
+  ]);
+  const admins = [
+    ...members,
+    { ...disabled, id: "pause", schoolId: paused.id },
+    { ...current, id: "orphan", schoolId: null },
+  ];
+  const all = adminDirectoryPage(admins, lookup, defaultAdminFilters);
+  assert.deepEqual(
+    all.states.map((s) => s.count),
+    [6, 2, 1, 1, 1, 1],
+  );
+  const filtered = adminDirectoryPage(admins, lookup, {
+    ...defaultAdminFilters,
+    schoolId: org.id,
+    keyword: " 江北 ",
+    status: "待改密",
+  });
+  assert.deepEqual(
+    filtered.states.map((s) => s.count),
+    [4, 1, 1, 1, 1, 0],
+  );
+  assert.deepEqual(filtered.items, [reset]);
+  assert.deepEqual(
+    adminDirectoryPage(admins, lookup, {
+      ...defaultAdminFilters,
+      status: "学校已暂停",
+    }).items,
+    [admins[4]],
+  );
+  assert.deepEqual(
+    adminDirectoryPage(admins, lookup, {
+      ...defaultAdminFilters,
+      keyword: "  liN@eXample ",
+      status: "已停用",
+    }).items,
+    [disabled],
+  );
+  assert.deepEqual(
+    adminDirectoryPage(admins, lookup, {
+      ...defaultAdminFilters,
+      keyword: "陈明",
+    }).items,
+    [invited],
+  );
+  const empty = adminDirectoryPage(admins, lookup, {
+    ...defaultAdminFilters,
+    keyword: "不存在",
+    page: 6,
+  });
+  assert.deepEqual([empty.page, empty.total, empty.items], [1, 0, []]);
+});
+
+test("全部管理员默认每页 12 位，调整页容量保留原页首条，末页和页码自动收回", () => {
+  const members = Array.from({ length: 35 }, (_, i) => ({
+    ...current,
+    id: String(i + 1),
+  }));
+  const lookup = new Map([["school", school(members)]]);
+  assert.equal(defaultAdminFilters.size, 12);
+  const first = adminDirectoryPage(members, lookup, defaultAdminFilters);
+  assert.equal(first.items[0].id, "35");
+  assert.equal(members[0].id, "1");
+  assert.deepEqual(first.pages, [1, 2, 3]);
+  for (const size of adminPageSizes) {
+    const page = resizeAdminPage(2, 12, size);
+    const result = adminDirectoryPage(members, lookup, {
+      ...defaultAdminFilters,
+      size,
+      page,
+    });
+    assert.ok(result.items.some((a) => a.id === "23"));
+    assert.equal(result.items.length, size);
+    const last = adminDirectoryPage(members, lookup, {
+      ...defaultAdminFilters,
+      size,
+      page: 99,
+    });
+    assert.equal(last.items.at(-1)?.id, "1");
+    assert.equal(last.page, Math.ceil(35 / size));
+    assert.equal(last.pages.at(-1), last.page);
+  }
+  const middle = adminDirectoryPage(members, lookup, {
+    ...defaultAdminFilters,
+    size: 6,
+    page: 4,
+  });
+  assert.deepEqual(middle.pages, [3, 4, 5]);
+});
+
+test("本校管理员每页 4 人，分页不影响激活人数和跨页交接", () => {
+  const members = Array.from({ length: 8 }, (_, i) => ({
+    ...[current, invited, disabled, reset][i % 4],
+    id: String(i),
+  }));
+  const s = school([...members, { ...current, schoolId: "other" }]);
+  const first = schoolAccounts(s.members, { page: 1 });
+  const second = schoolAccounts(s.members, { page: 2 });
+  assert.deepEqual(first.items, members.slice(0, 4));
+  assert.deepEqual(second.items, members.slice(4));
+  assert.deepEqual(
+    [second.first, second.last, second.total, second.totalPages],
+    [5, 8, 8, 2],
+  );
+  assert.deepEqual(
+    s.ready.map((a) => a.id),
+    ["0", "4"],
+  );
+  assert.equal(canRemove(first.items[0], s), true);
+});
+
+test("新建管理员定位到对应页，删除末页最后一人后页码收回", () => {
+  const members = Array.from({ length: 9 }, (_, i) => ({
+    ...current,
+    id: String(i),
+  }));
+  for (const [adminId, page, reveal] of [
+    ["3", 1, 3],
+    ["4", 2, 0],
+    ["8", 3, 0],
+    ["unknown", 1, -1],
+  ] as const) {
+    const result = schoolAccounts(members, { adminId });
+    assert.deepEqual([result.page, result.reveal], [page, reveal]);
+  }
+  const last = schoolAccounts(members, { page: 3 });
+  assert.deepEqual(last.items, [members[8]]);
+  const reduced = schoolAccounts(members.slice(0, 8), { page: last.page });
+  assert.equal(reduced.page, 2);
+  assert.deepEqual(reduced.items, members.slice(4, 8));
+  const empty = schoolAccounts([], { page: 1 });
+  assert.deepEqual(
+    [empty.first, empty.last, empty.total, empty.totalPages],
+    [0, 0, 0, 1],
+  );
+});
 
 test("学校仅统计本校管理员，全部停用时仍需配备管理员", () => {
   const s = school([

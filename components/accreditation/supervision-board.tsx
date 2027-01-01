@@ -1,4 +1,5 @@
 "use client";
+import { EvaluationBadge } from "@/components/accreditation/evaluation-status";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Plus, RefreshCw } from "lucide-react";
@@ -53,56 +54,75 @@ export function SupervisionBoard(props: Props) {
     />
   );
 }
+// 将请求结果绑定到专业和届次，快速切换时不能短暂展示上一届的任务。
+export function useSupervisionData(scope?: Props, focusId?: string | null) {
+  const params = scope ? new URLSearchParams({ role: scope.role }) : null;
+  if (params && scope?.role === "major" && scope.workspaceId && scope.cycleId) {
+    params.set("workspaceId", scope.workspaceId);
+    params.set("cycleId", scope.cycleId);
+  }
+  const url = params ? path + "?" + params : "";
+  const [result, setResult] = useState<{
+    url: string;
+    data?: BoardData;
+    error?: string;
+    loading: boolean;
+  }>();
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    if (!url) return;
+    const controller = new AbortController();
+    async function load() {
+      setResult((old) => ({
+        url,
+        loading: true,
+        data: old?.url === url ? old.data : undefined,
+      }));
+      try {
+        const response = await fetch(url, {
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        const payload = await response.json();
+        if (!response.ok || !payload.success)
+          throw Error(payload.error || "读取任务失败");
+        if (!controller.signal.aborted)
+          setResult({ url, data: payload.data, loading: false });
+      } catch (err) {
+        if (!controller.signal.aborted)
+          setResult({
+            url,
+            error: err instanceof Error ? err.message : "读取失败",
+            loading: false,
+          });
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [url, revision, focusId]);
+  const current = result?.url === url ? result : undefined;
+  return {
+    data: current?.data,
+    error: current?.error,
+    loading: !!url && (current?.loading ?? true),
+    refresh: () => setRevision((n) => n + 1),
+  };
+}
 function Board({
   role,
   workspaceId,
   cycleId,
   focusId,
 }: Props & { focusId: string | null }) {
-  const [data, setData] = useState<BoardData>();
-  const [error, setError] = useState("");
+  const { data, loading, error, refresh } = useSupervisionData({
+    role,
+    workspaceId,
+    cycleId,
+  });
   const [notice, setNotice] = useState("");
-  const [reload, setReload] = useState(0);
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
   const [dialog, setDialog] = useState<Dialog>();
-  const [loading, setLoading] = useState(true);
-  useEffect(() => {
-    const controller = new AbortController();
-    async function load() {
-      setLoading(true);
-      setError("");
-      try {
-        const params = new URLSearchParams({ role });
-        if (role === "major" && workspaceId && cycleId) {
-          params.set("workspaceId", workspaceId);
-          params.set("cycleId", cycleId);
-        }
-        const response = await fetch(path + "?" + params, {
-          signal: controller.signal,
-          cache: "no-store",
-        });
-        const result = await response.json();
-        if (!result.success) throw Error(result.error || "读取任务失败");
-        if (!controller.signal.aborted) setData(result.data);
-      } catch (err) {
-        if (!controller.signal.aborted) {
-          setError(err instanceof Error ? err.message : "读取失败");
-          setData(undefined);
-        }
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
-      }
-    }
-    void load();
-    return () => controller.abort();
-  }, [role, workspaceId, cycleId, reload]);
-  useEffect(() => {
-    if (!focusId || !data || reload) return;
-    document
-      .getElementById("task-" + focusId)
-      ?.scrollIntoView({ block: "center" });
-  }, [focusId, data, reload]);
   const all = data?.tasks ?? [];
   const overdue = (t: SupervisionTask) =>
     t.status !== "closed" && t.dueDate < (data?.today ?? "");
@@ -149,7 +169,7 @@ function Board({
             type="button"
             disabled={loading}
             className={secondary}
-            onClick={() => setReload((n) => n + 1)}
+            onClick={refresh}
           >
             <RefreshCw size={14} />
             刷新
@@ -176,11 +196,7 @@ function Board({
       {error && (
         <div role="alert" className="text-rose-700">
           {error}{" "}
-          <button
-            type="button"
-            className={secondary}
-            onClick={() => setReload((n) => n + 1)}
-          >
+          <button type="button" className={secondary} onClick={refresh}>
             重试
           </button>
         </div>
@@ -224,88 +240,19 @@ function Board({
           )}
           <div className="max-h-[42rem] divide-y divide-slate-100 overflow-y-auto">
             {displayed.map((t) => (
-              <article
+              <SupervisionTaskItem
                 key={t.taskId}
-                id={"task-" + t.taskId}
-                className={
-                  "space-y-2 p-3 " + (focusId === t.taskId ? "bg-sky-50" : "")
-                }
-              >
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <b className="text-slate-900">{contextText(t)}</b>
-                  <span>{t.origin === "school" ? "校级督办" : "院级改进"}</span>
-                  <b
-                    className={
-                      t.status === "closed"
-                        ? "text-emerald-700"
-                        : "text-sky-700"
-                    }
-                  >
-                    {statusText[t.status]}
-                  </b>
-                  <span
-                    className={
-                      overdue(t) ? "font-bold text-rose-700" : "text-slate-500"
-                    }
-                  >
-                    {overdue(t) ? "已逾期 · " : ""}截止 {t.dueDate}
-                  </span>
-                </div>
-                <h3 className="font-bold break-words text-slate-900">
-                  {t.course && "《" + t.course + "》"}
-                  {t.title}
-                </h3>
-                <p className="break-words whitespace-pre-wrap">
-                  {t.history[0].message}
-                </p>
-                {t.history.length > 1 && (
-                  <p className="break-words whitespace-pre-wrap text-slate-600">
-                    {operationText[t.operation]} · {t.message}
-                  </p>
-                )}
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <details
-                    open={focusId === t.taskId}
-                    className="min-w-0 flex-1 text-xs"
-                  >
-                    <summary className="cursor-pointer py-2 font-semibold text-sky-700">
-                      处理记录（{t.history.length}）
-                    </summary>
-                    <ol className="space-y-3 border-l-2 border-sky-100 pl-3">
-                      {t.history.map((h, i) => (
-                        <li key={i}>
-                          <b>{operationText[h.operation]}</b> ·{" "}
-                          {roleText[actorRole[h.operation]]} · {h.actor} ·{" "}
-                          {new Date(h.at).toLocaleString("zh-CN", {
-                            timeZone: "Asia/Shanghai",
-                          })}
-                          <p className="mt-1 break-words whitespace-pre-wrap">
-                            {h.message}
-                          </p>
-                        </li>
-                      ))}
-                    </ol>
-                  </details>
-                  {owner[t.status] === role &&
-                    available[t.status].map((op, i) => (
-                      <button
-                        key={op}
-                        type="button"
-                        className={i ? secondary : primary}
-                        disabled={loading}
-                        onClick={() => setDialog({ operation: op, task: t })}
-                      >
-                        {op === "accept" && t.origin === "college"
-                          ? "验收并办结"
-                          : operationText[op]}
-                      </button>
-                    ))}
-                </div>
-              </article>
+                task={t}
+                role={role}
+                focusId={focusId}
+                overdue={overdue(t)}
+                loading={loading}
+                onAction={(operation) => setDialog({ operation, task: t })}
+              />
             ))}
           </div>
           {dialog && (
-            <ActionDialog
+            <SupervisionActionDialog
               {...dialog}
               workspaceId={workspaceId}
               cycleId={cycleId}
@@ -316,7 +263,7 @@ function Board({
                 setDialog(undefined);
                 setFilter("all");
                 setQuery("");
-                setReload((n) => n + 1);
+                refresh();
               }}
             />
           )}
@@ -325,7 +272,92 @@ function Board({
     </section>
   );
 }
-function ActionDialog({
+export function SupervisionTaskItem({
+  task: t,
+  role,
+  focusId,
+  overdue,
+  loading,
+  onAction,
+}: {
+  task: SupervisionTask;
+  role: SupervisionRole;
+  focusId?: string | null;
+  overdue: boolean;
+  loading: boolean;
+  onAction: (operation: Operation) => void;
+}) {
+  const focused = t.taskId === focusId;
+  useEffect(() => {
+    if (focused)
+      document
+        .getElementById("task-" + t.taskId)
+        ?.scrollIntoView({ block: "center" });
+  }, [focused, t.taskId]);
+  return (
+    <article
+      id={"task-" + t.taskId}
+      className={"space-y-2 p-3 " + (focused ? "bg-sky-50" : "")}
+    >
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <b className="text-slate-900">{contextText(t)}</b>
+        <span>{t.origin === "school" ? "校级督办" : "院级改进"}</span>
+        <EvaluationBadge status={statusText[t.status]} />
+        <span
+          className={overdue ? "font-bold text-rose-700" : "text-slate-500"}
+        >
+          {overdue ? "已逾期 · " : ""}截止 {t.dueDate}
+        </span>
+      </div>
+      <h3 className="font-bold break-words text-slate-900">
+        {t.course && "《" + t.course + "》"}
+        {t.title}
+      </h3>
+      <p className="break-words whitespace-pre-wrap">{t.history[0].message}</p>
+      {t.history.length > 1 && (
+        <p className="break-words whitespace-pre-wrap text-slate-600">
+          {operationText[t.operation]} · {t.message}
+        </p>
+      )}
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <details open={focused} className="min-w-0 flex-1 text-xs">
+          <summary className="cursor-pointer py-2 font-semibold text-sky-700">
+            处理记录（{t.history.length}）
+          </summary>
+          <ol className="space-y-3 border-l-2 border-sky-100 pl-3">
+            {t.history.map((h, i) => (
+              <li key={i}>
+                <b>{operationText[h.operation]}</b> ·{" "}
+                {roleText[actorRole[h.operation]]} · {h.actor} ·{" "}
+                {new Date(h.at).toLocaleString("zh-CN", {
+                  timeZone: "Asia/Shanghai",
+                })}
+                <p className="mt-1 break-words whitespace-pre-wrap">
+                  {h.message}
+                </p>
+              </li>
+            ))}
+          </ol>
+        </details>
+        {owner[t.status] === role &&
+          available[t.status].map((op, i) => (
+            <button
+              key={op}
+              type="button"
+              className={i ? secondary : primary}
+              disabled={loading}
+              onClick={() => onAction(op)}
+            >
+              {op === "accept" && t.origin === "college"
+                ? "验收并办结"
+                : operationText[op]}
+            </button>
+          ))}
+      </div>
+    </article>
+  );
+}
+export function SupervisionActionDialog({
   operation,
   task,
   data,

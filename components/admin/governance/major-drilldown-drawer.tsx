@@ -1,4 +1,5 @@
 "use client";
+import { EvaluationBadge } from "@/components/accreditation/evaluation-status";
 
 import {
   AlertTriangle,
@@ -9,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
+import { createPortal } from "react-dom";
 import React, { useEffect, useState } from "react";
 import type {
   SchoolComplianceAnomaly,
@@ -137,16 +139,22 @@ export function MajorDrilldownDrawer({
     return () => document.removeEventListener("keydown", onKey);
   }, [major, onClose]);
 
-  if (!major) return null;
+  if (!major || typeof document==="undefined") return null;
+  const trial = major.activeCycle && !major.activeCycle.steps.reportPublished && major.activeCycle.phase!=="历史补录";
+  const complete = major.requirements.length===major.requirementCount && major.requirementCount>0 &&
+    major.requirements.every(req=>req.value!=null);
+  const minimum = trial && complete
+    ? Math.min(...major.requirements.map(req=>Number(req.value)))
+    : major.activeCycle?.minimumAttainment;
 
   const majorAnomalies = anomalies.filter((a) => a.workspaceId === major.id);
   const cycleParam = major.activeCycle
     ? `&cycleId=${encodeURIComponent(major.activeCycle.id)}`
     : "";
 
-  return (
+  return createPortal(
     <div
-      className="ai-backdrop-fade fixed inset-0 z-50 flex justify-end bg-slate-900/30 backdrop-blur-[2px]"
+      className="ai-backdrop-fade fixed inset-0 z-[80] flex justify-end bg-slate-900/30 backdrop-blur-[2px]"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -160,13 +168,14 @@ export function MajorDrilldownDrawer({
         <header className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 bg-slate-50/70 px-6 py-5">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-800">
-                校级只读穿透 · {major.collegeName}
+              <EvaluationBadge status="只读">校级只读穿透</EvaluationBadge>
+              <span className="text-xs font-medium text-slate-600">
+                {major.collegeName}{major.activeCycle && " · " + major.activeCycle.name}
               </span>
               {major.activeCycle && (
-                <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-medium text-slate-600">
-                  {major.activeCycle.name} · {major.activeCycle.phase}
-                </span>
+                <EvaluationBadge
+                  status={major.activeCycle.reviewProgress ?? major.activeCycle.steps.reviewStage}
+                />
               )}
             </div>
             <h2 className="mt-2 text-lg font-bold text-slate-900">
@@ -193,13 +202,14 @@ export function MajorDrilldownDrawer({
             <section className="space-y-2 rounded-xl bg-sky-50 p-3 text-xs text-sky-900">
               <div className="flex flex-wrap justify-between gap-2">
                 <b>
-                  {resultLabel(major)} · {major.activeCycle.steps.reviewStage}
+                  <EvaluationBadge status={resultLabel(major)} />
                   {major.activeCycle.reportVersion
                     ? " · V" + major.activeCycle.reportVersion
                     : ""}
                 </b>
                 <Link
-                  href={`/admin/audit-logs?workspaceId=${encodeURIComponent(major.id)}${cycleParam}`}
+                  prefetch={false}
+                  href={`/admin/accreditation/approval?workspaceId=${encodeURIComponent(major.id)}${cycleParam}&review=history`}
                   className="underline"
                 >
                   查看本批次审核记录
@@ -223,7 +233,7 @@ export function MajorDrilldownDrawer({
                     major.activeCycle.steps.validMappingCount +
                     "/" +
                     major.supportCount,
-                  major.activeCycle.steps.reviewStage,
+                  "达成度报告",
                 ].map((name, i) => (
                   <Link
                     key={i}
@@ -271,11 +281,9 @@ export function MajorDrilldownDrawer({
                 毕业要求达成度（GR1–GR{major.requirements.length}）
               </h3>
               <span className="text-xs text-slate-500">
-                最低达成度：
+                {trial?"试算最低达成度":"最低达成度"}
                 <strong className="ml-1 text-slate-900 tabular-nums">
-                  {major.activeCycle?.minimumAttainment != null
-                    ? major.activeCycle.minimumAttainment.toFixed(3)
-                    : "待完成"}
+                  {minimum!=null ? minimum.toFixed(4) : "待完成"}
                 </strong>
               </span>
             </div>
@@ -308,7 +316,7 @@ export function MajorDrilldownDrawer({
                               : "text-emerald-700"
                         }`}
                       >
-                        {req.value !== null ? req.value.toFixed(3) : "待完成"}
+                        {req.value !== null ? req.value.toFixed(4) : "待完成"}
                       </span>
                     </div>
                     <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80">
@@ -365,7 +373,7 @@ export function MajorDrilldownDrawer({
                           </span>
                         )}
                         <span className="font-semibold text-slate-600 tabular-nums">
-                          {pt.value !== null ? pt.value.toFixed(3) : "待完成"}
+                          {pt.value !== null ? pt.value.toFixed(4) : "待完成"}
                         </span>
                         <ChevronDown
                           aria-hidden="true"
@@ -443,7 +451,7 @@ export function MajorDrilldownDrawer({
                                   </td>
                                   <td className="px-2 py-2 text-right font-semibold tabular-nums">
                                     {sup.value !== null
-                                      ? sup.value.toFixed(3)
+                                      ? sup.value.toFixed(4)
                                       : "—"}
                                   </td>
                                 </tr>
@@ -479,6 +487,7 @@ export function MajorDrilldownDrawer({
           </Link>
         </footer>
       </aside>
-    </div>
+    </div>,
+    document.body,
   );
 }

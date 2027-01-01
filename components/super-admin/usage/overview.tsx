@@ -14,6 +14,8 @@ import {
   type Issue,
   type TableQuery,
 } from "./model";
+import { schoolActivity } from "@/services/super-admin/usage-issues";
+import { MeteredCost } from "./shared";
 import { Comparison } from "./comparison";
 import { Trend, Failures } from "./trend";
 
@@ -21,16 +23,14 @@ type Go = (dest: Destination) => void;
 function IssueList({
   issues,
   go,
-  compact = false,
   current,
 }: {
   issues: Issue[];
   go: Go;
-  compact?: boolean;
   current?: string;
 }) {
   const [index, setIndex] = useState(0);
-  const size = compact ? 3 : 10;
+  const size = 10;
   const groups = new Set(issues.map((i) => i.school.schoolId).filter(Boolean));
   const page = Math.min(
     index,
@@ -43,17 +43,9 @@ function IssueList({
           使用提醒{" "}
           <span className="usage-muted">
             {issues.length} 项 · 涉及 {groups.size} 所学校
+            {issues.some((i) => !i.school.schoolId) ? "及未关联记录" : ""}
           </span>
         </h3>
-        {compact && (
-          <button
-            type="button"
-            className="usage-link"
-            onClick={() => go({ tab: 3, schoolId: current })}
-          >
-            成本与异常 →
-          </button>
-        )}
       </div>
       {issues.length ? (
         <div className="u-issues">
@@ -81,7 +73,12 @@ function IssueList({
                       })
                     }
                   >
-                    查看 →
+                    {tab === 2
+                      ? "查看报告"
+                      : tab === 3
+                        ? "查看计量"
+                        : "查看功能"}{" "}
+                    →
                   </button>
                 )}
               </div>
@@ -90,20 +87,16 @@ function IssueList({
       ) : (
         <div className="u-blank">所选范围内暂无触发提醒的记录</div>
       )}
-      {!compact && (
-        <>
-          <PageBar
-            page={page}
-            size={size}
-            total={issues.length}
-            onPage={setIndex}
-          />
-          <p className="usage-muted u-tip">
-            同校同功能发送 ≥ 100 次且失败率 &gt; 5%，或该校成稿 ≥ 20
-            份且正文规则回退占比 &gt; 15% 时提醒。额度预警、拦截和计量缺失单列。
-          </p>
-        </>
-      )}
+      <PageBar
+        page={page}
+        size={size}
+        total={issues.length}
+        onPage={setIndex}
+      />
+      <p className="usage-muted u-tip">
+        同校同功能发送 ≥ 100 次且失败率 &gt; 5%，或该校成稿 ≥ 20
+        份且正文规则回退占比 &gt; 15% 时提醒。额度预警、拦截和计量缺失单列。
+      </p>
     </section>
   );
 }
@@ -128,29 +121,20 @@ function Costs({
   const size = 10;
   return (
     <>
-      <div className="usage-metrics">
-        <UsageMetric
-          label="估算费用"
-          value={cny(m.cost)}
-          tone="blue"
-          note={"按 ¥" + data.costPerMillion + " / 百万 Token 估算"}
-        />
-        <UsageMetric
-          label="已计量 Token"
-          value={m.calls && m.cost === null ? "—" : n(m.tokens)}
-          note={n(m.calls - m.unmetered) + " / " + n(m.calls) + " 次请求已计量"}
-        />
-        <UsageMetric
-          label="缺少用量"
-          value={n(m.unmetered) + " 次"}
-          tone={m.unmetered ? "amber" : undefined}
-          note="未纳入费用估算"
-        />
-        <UsageMetric
-          label="额度预警或拦截"
-          value={n(m.quotaHits) + " 次"}
-          note={"其中发送前拦截 " + n(m.rejected) + " 次"}
-        />
+      <div className="u-split u-summary-line">
+        <span>
+          <b>已计量费用 {cny(m.cost)}</b> ·{" "}
+          {m.cost === null ? "用量未知" : n(m.tokens) + " Token"} · ¥
+          {data.costPerMillion} / 百万 Token
+        </span>
+        <span>
+          已计量 {n(m.calls - m.unmetered)} / {n(m.calls)} 次 · 缺失{" "}
+          {n(m.unmetered)} 次
+        </span>
+        <span>
+          额度预警 {n(m.quotaHits - m.rejected)} 次 · 发送前拦截 {n(m.rejected)}{" "}
+          次
+        </span>
       </div>
       <IssueList issues={issues} go={go} current={current} />
       <section className="usage-panel">
@@ -181,10 +165,10 @@ function Costs({
                 <thead>
                   <tr>
                     <th>{bySchool ? "学校" : "AI 功能"}</th>
-                    <th>调用次数</th>
+                    <th>已发送</th>
                     <th>已计量 Token</th>
                     <th>用量缺失</th>
-                    <th>额度预警或拦截</th>
+                    <th>预警 / 拦截</th>
                     <th>估算费用</th>
                     <th>费用占比</th>
                   </tr>
@@ -227,9 +211,13 @@ function Costs({
                         <td>{n(row.calls)}</td>
                         <td>{row.cost === null ? "—" : n(row.tokens)}</td>
                         <td>{n(row.unmetered)}</td>
-                        <td>{n(row.quotaHits)}</td>
                         <td>
-                          <strong>{cny(row.cost)}</strong>
+                          {n(row.quotaHits - row.rejected)} / {n(row.rejected)}
+                        </td>
+                        <td>
+                          <strong>
+                            <MeteredCost metric={row} />
+                          </strong>
                         </td>
                         <td>
                           {m.cost && row.cost !== null
@@ -291,30 +279,19 @@ function Features({
           ))}
         </select>
       </div>
-      <div className="usage-metrics">
-        <UsageMetric
-          label="AI 调用次数"
-          value={n(m.calls)}
-          note={"日均 " + (m.calls / m.daily.length).toFixed(1) + " 次"}
-        />
-        <UsageMetric
-          label="模型返回率"
-          value={percent(m.returned, m.calls)}
-          tone="green"
-          note={n(m.returned) + " 次返回"}
-        />
-        <UsageMetric
-          label="失败率"
-          value={percent(m.failed, m.calls)}
-          tone={m.failed ? "amber" : undefined}
-          note={n(m.failed) + " 次失败 · 拦截 " + n(m.rejected) + " 次"}
-        />
-        <UsageMetric
-          label="估算费用"
-          value={cny(m.cost)}
-          tone="blue"
-          note={"P95 耗时 " + duration(m.p95Ms)}
-        />
+      <div className="u-split u-summary-line">
+        <span>
+          已发送 <b>{n(m.calls)} 次</b> · 日均{" "}
+          {(m.calls / m.daily.length).toFixed(1)} 次
+        </span>
+        <span>
+          返回 {n(m.returned)} 次 · 失败 {n(m.failed)} 次 · 拦截 {n(m.rejected)}{" "}
+          次
+        </span>
+        <span>
+          返回率 <b>{percent(m.returned, m.calls)}</b> · P95 {duration(m.p95Ms)}{" "}
+          · <MeteredCost metric={m} />
+        </span>
       </div>
       <div className="usage-grid">
         <Trend key={feature} data={m} />
@@ -370,7 +347,9 @@ function Features({
                     <td>{percent(f.returned, f.calls)}</td>
                     <td>{n(f.rejected)}</td>
                     <td>{duration(f.p95Ms)}</td>
-                    <td>{cny(f.cost)}</td>
+                    <td>
+                      <MeteredCost metric={f} />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -405,13 +384,9 @@ export function UsageAnalytics({
   go: Go;
   current?: string;
 }) {
-  const registered = data.schools.filter((s) => s.schoolId);
-  const active = registered.filter(
-    (s) => s.activeUsers || s.calls || s.reports,
-  ).length;
+  const { active, total, usingAI } = schoolActivity(data.schools);
   const m = data.totals;
   const issues = identifyIssues(data.schools);
-  const actors = data.schools.reduce((count, s) => count + s.activeUsers, 0);
   return (
     <>
       {data.quotaMode === "off" && (
@@ -428,15 +403,15 @@ export function UsageAnalytics({
         <>
           <div className="usage-metrics">
             <UsageMetric
-              label="活跃学校"
-              value={active + " / " + registered.length + " 所"}
-              note={"有审计记录的账号 " + n(actors) + " 个"}
+              label="期间活跃学校"
+              value={active + " / " + total + " 所"}
+              note={"其中 " + usingAI + " 所调用过 AI"}
             />
             <UsageMetric
-              label="AI 调用次数"
+              label="已发送请求"
               tone="blue"
               value={n(m.calls)}
-              note={"已发送 · 另有 " + n(m.rejected) + " 次拦截"}
+              note={"另有 " + n(m.rejected) + " 次发送前拦截"}
             />
             <UsageMetric
               label="模型返回率"
@@ -454,11 +429,7 @@ export function UsageAnalytics({
               }
             />
           </div>
-          <div className="usage-grid">
-            <Trend data={m} />
-            <IssueList compact {...{ issues, go, current }} />
-          </div>
-          <Comparison {...{ table, setTable, issues, data, go }} />
+          <Comparison {...{ table, setTable, issues, data, go, current }} />
         </>
       )}
       <div className="usage-muted u-footer">
@@ -470,18 +441,6 @@ export function UsageAnalytics({
           })}{" "}
           · AI 日志通常保留 30 天
         </span>
-        <details>
-          <summary>统计口径</summary>
-          <p>
-            学校在统计期内有账号审计活动、报告申请或 AI
-            调用即视为活跃。账号按当前归属去重，报告按发起人所在学校和申请时间统计。模型调用按请求结束时间和调用时的学校统计，包含重试。
-          </p>
-          <p>
-            模型返回率 = 返回次数 ÷
-            已发送次数，发送前拦截单列。模型返回后仍可能触发正文规则回退。费用按已记录
-            Token 和当前统一费率估算。缺少日志的时段无法还原全部用量。
-          </p>
-        </details>
       </div>
     </>
   );

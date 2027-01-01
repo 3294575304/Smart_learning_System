@@ -1,0 +1,157 @@
+.plot {
+  container-type: inline-size;
+  margin-top: 20px;
+  color: #475569;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.chart {
+  --height: clamp(150px, 17cqw, 220px);
+  position: relative;
+  display: flex;
+  padding: 22px 0 0 40px;
+  isolation: isolate;
+}
+.guide {
+  position: absolute;
+  inset: 22px 0 auto;
+  height: var(--height);
+  pointer-events: none;
+}
+.guide span {
+  position: absolute;
+  inset-inline: 0;
+  transform: translateY(50%);
+  display: flex;
+  align-items: center;
+}
+.guide span::after {
+  content: "";
+  position: absolute;
+  inset-inline: 40px 0;
+  border-top: 1px solid #e2e8f0;
+}
+.guide .cut {
+  color: #b91c1c;
+  font-weight: 600;
+  z-index: 1;
+}
+.guide .cut::after {
+  border-top: 2px dashed #e64040;
+}
+.column {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  border-radius: 6px;
+  padding-bottom: 3px;
+}
+.column:hover,
+.column:focus-visible {
+  background: #f0f7ff;
+  color: #075985;
+}
+.barSpace {
+  position: relative;
+  width: 100%;
+  height: var(--height);
+}
+.bar {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: min(48%, 40px);
+  height: var(--score);
+  transform: translateX(-50%);
+  background: #238acd;
+  border-radius: 5px 5px 0 0;
+}
+.bar[data-state="最低项"] {
+  background: #07598f;
+}
+.bar[data-state="未达标"] {
+  background: #e4741d;
+}
+.value {
+  position: absolute;
+  bottom: var(--score);
+  margin-bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding-inline: 2px;
+  background: white;
+  border-radius: 3px;
+  color: #142846;
+  font-weight: 600;
+  white-space: nowrap;
+  z-index: 2;
+}
+.bar[data-state="未达标"] + .value {
+  color: #9a410d;
+}
+.chart[data-many="true"] {
+  max-width: 100%;
+  overflow-x: auto;
+  padding-bottom: 8px;
+}
+.chart[data-many="true"] .column {
+  min-width: 58px;
+}
+.chart[data-many="true"] .guide {
+  width: calc(40px + var(--groups) * 58px);
+  min-width: 100%;
+}
+@container (max-width: 740px) {
+  .chart,
+  .chart[data-many="true"] {
+    display: grid;
+    overflow: visible;
+    padding: 0;
+  }
+  .column {
+    flex-direction: row-reverse;
+    text-align: left;
+    gap: 6px;
+    min-height: 34px;
+    padding: 0 55px 0 0;
+  }
+  .column > span:last-child {
+    width: 42px;
+  }
+  .barSpace {
+    flex: 1;
+    height: 12px;
+    background: #f1f5f9;
+  }
+  .barSpace::after {
+    content: "";
+    position: absolute;
+    inset: -8px auto -8px var(--limit);
+    border-inline-start: 2px dashed #e64040;
+  }
+  .guide {
+    display: none;
+  }
+  .bar {
+    left: 0;
+    transform: none;
+    width: var(--score);
+    height: 100%;
+    border-radius: 0 4px 4px 0;
+  }
+  .value {
+    inset: 50% auto auto 100%;
+    transform: translateY(-50%);
+    width: 55px;
+    text-align: right;
+    background: transparent;
+  }
+}
+@media (pointer: coarse) {
+  .column {
+    min-height: 44px;
+  }
+}

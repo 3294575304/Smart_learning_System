@@ -1,4 +1,5 @@
 "use client";
+import { EvaluationBadge } from "@/components/accreditation/evaluation-status";
 
 import {
   newestFirst,
@@ -106,19 +107,13 @@ export function ReviewBatchSelect({
             })}
           </select>
         </label>
-        {selected && (
+        {selected && data.user.role !== "ADMIN" && (
           <span className="text-slate-600">
-            {selected.version}培养方案 ·{" "}
-            {selected.reviewVersion
-              ? "报告 V" + selected.reviewVersion + " · "
-              : ""}
-            {selected.steps.reviewStage}
+            {selected.version}培养方案 · 达成度报告{selected.reviewVersion ? " V"+selected.reviewVersion : ""}
           </span>
         )}
-        {data.user.role === "ADMIN" && (
-          <span className="ml-auto rounded-full bg-sky-50 px-3 py-1 font-medium text-sky-800">
-            校级只读
-          </span>
+        {data.user.role === "ADMIN" && missing && (
+          <EvaluationBadge status="只读" className="ml-auto">校级只读</EvaluationBadge>
         )}
       </div>
       {missing && (

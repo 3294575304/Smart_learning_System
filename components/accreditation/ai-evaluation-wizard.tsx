@@ -1,19 +1,41 @@
 "use client";
+import { OptionalMaterials } from "./optional-materials";
+import { courseMaterials, requiredCourses } from "@/services/accreditation/course-scope";
+import { EvaluationBadge } from "./evaluation-status";
 import { awaitingPlan } from "@/services/accreditation/evaluation-cycles";
-import { ObjectiveLink } from "./objective-detail";
+import { ReportReviewBoard } from "./report-review-board";
+import {
+  initialReportSelection,
+  reportKey,
+  reviewObjectives,
+  stageAttainments,
+  type ReportSelection,
+} from "@/services/accreditation/report-review";
+import "./report-review-board.css";
 import {
   UploadFeedback,
   uploadLabel,
   type UploadStatus,
 } from "./upload-feedback";
 import { SyllabusStep } from "./syllabus-step";
+import { ReportFeedback } from "./report-feedback";
+import { IssueList, revealIssue } from "./issue-list";
+import { ReviewAction } from "./course-report-guide";
+import { evaluationProblems, messageProblems, reportProblems, uniqueIssues, type WizardIssue } from "@/services/accreditation/wizard-issues";
+import {
+  type BatchReportItem,
+  combineReviewedReports,
+  reportCourseNames,
+  reportSourceIds,
+} from "@/services/accreditation/report-aliases";
+import { CourseNameCheck } from "./course-name-check";
+import { pendingCourseNames, type NameReviewInput } from "@/services/accreditation/course-name-actions";
 import { PointReviewTable } from "./point-review-table";
 import type { ReviewSelection } from "@/services/accreditation/point-review";
 import type { PointReviewEdit } from "@/services/accreditation/schemas";
 import type { SyllabusEntry } from "@/services/accreditation/schemas";
 import {
   needsPlanReplacement,
-  courseProgress,
 } from "@/services/accreditation/helpers";
 
 import {
@@ -31,12 +53,8 @@ import {
   Check,
   CheckCircle2,
   Circle,
-  FileText,
   FileUp,
-  RefreshCw,
-  Save,
   Sparkles,
-  Trash2,
   UploadCloud,
   X,
 } from "lucide-react";
@@ -45,7 +63,6 @@ import { adminConfirm } from "@/components/ui/admin-dialog";
 import type { Report } from "@/services/accreditation/calculation.mjs";
 import type { Cycle, Plan, State } from "@/services/accreditation/schemas";
 import { CourseReportObjPanel } from "./incremental-editors";
-import { inferCourseCategory } from "./plan-version-hub";
 import { inspectMappings } from "@/services/accreditation/goal-matching";
 import {
   mergeReports,
@@ -58,26 +75,14 @@ import {
   WizardUploadArea,
   wizardPrimaryButton as primaryBtn,
 } from "./wizard-upload-area";
-import { RequirementCourseScores } from "./requirement-course-scores";
 import { EvaluationResults } from "./evaluation-results";
 import type { Flow } from "./approval-tracker";
 import { preparation } from "@/services/accreditation/approval-flow";
-import { wizardProgress } from "@/services/accreditation/wizard-progress";
+import { reviewSummary, wizardProgress } from "@/services/accreditation/wizard-progress";
 
 const card = "rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm";
 const btn =
   "inline-flex items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700 disabled:cursor-not-allowed disabled:opacity-40";
-
-interface BatchReportItem {
-  localId: string;
-  fileName: string;
-  detectedCourseName: string;
-  usedAI: boolean;
-  matchedCourse: string;
-  summary: string;
-  saved: boolean;
-  objectives: Array<{ id: string; name: string; alpha: number; score: number }>;
-}
 
 export function AiEvaluationWizard({
   workspaceId,
@@ -89,8 +94,10 @@ export function AiEvaluationWizard({
   initialStep = 1,
   initialPoint, initialCourse,
   sourceProblems = [],
+  saveError,
   busy,
   clearNotice,
+  onReviewCourseName,
   onSaveSyllabi,
   onApplyParsedPlan,
   onSaveReview,
@@ -106,12 +113,16 @@ export function AiEvaluationWizard({
   cycle: Cycle;
   report: Report;
   flow: Flow;
-  renderApproval: (allowSubmit: boolean, locate: () => void) => React.ReactNode;
+  renderApproval: (allowSubmit: boolean, locate: () => void, controls?: {
+    step: number; preview: () => void; blocked: boolean;
+  }) => React.ReactNode;
   initialStep?: 1 | 2 | 3 | 4 | 5;
   initialPoint?:string; initialCourse?:string;
   sourceProblems?: string[];
+  saveError?: string;
   busy: boolean;
   clearNotice: () => void;
+  onReviewCourseName: (input: NameReviewInput) => Promise<boolean>;
   onSaveSyllabi: (entries: SyllabusEntry[]) => Promise<boolean>;
   reviewDirty: boolean;
   onReviewDirty: (dirty: boolean) => void;
@@ -170,6 +181,7 @@ export function AiEvaluationWizard({
   );
   const [reportStatus, setReportStatus] = useState<UploadStatus | null>(null);
   const [planRevision, setPlanRevision] = useState(0);
+  const [syllabusLocation, setSyllabusLocation] = useState<WizardIssue>();
   const hasPlanFile = /\.(pdf|docx?)($|[（(])/iu.test(state.source);
 
   useEffect(() => {
@@ -190,7 +202,6 @@ export function AiEvaluationWizard({
   const [parsingPlan, setParsingPlan] = useState(false);
   const [planProgress, setPlanProgress] = useState(0);
   const [planStageText, setPlanStageText] = useState("");
-  const [planError, setPlanError] = useState("");
 
   const [parsedAnomalies, setParsedAnomalies] = useState<
     Array<{ pointId?: string; message: string }>
@@ -210,18 +221,29 @@ export function AiEvaluationWizard({
   const [batchPercent, setBatchPercent] = useState(0);
   const [batchStageText, setBatchStageText] = useState("");
   const [batchError, setBatchError] = useState("");
-  const [batchItems, setBatchItems] = useState<BatchReportItem[]>([]);
-  const [fileIssues, setFileIssues] = useState("");
-  const [batchSearch, setBatchSearch] = useState(initialStep===3 ? initialCourse ?? "" : "");
+  const [rawReports, setRawReports] = useState<BatchReportItem[]>([]);
+  const batchItems = useMemo(
+    () => combineReviewedReports(rawReports, state, cycle),
+    [rawReports, state, cycle],
+  );
+  function removeReports(items: BatchReportItem[]) {
+    const ids = reportSourceIds(items);
+    setRawReports((rows) => rows.filter((row) => !ids.has(row.localId)));
+  }
+  const [fileIssues, setFileIssues] = useState<string[]>([]);
+  const [selection, setSelection] = useState<ReportSelection>({
+    ...initialReportSelection,
+    query: initialStep === 3 ? initialCourse ?? "" : "",
+  });
   const [savingBatch, setSavingBatch] = useState(false);
   const [activeCourse, setActiveCourse] = useState("");
-  const [byRequirement, setByRequirement] = useState(true);
-  const [step3CourseFilter, setStep3CourseFilter] = useState<
-    "all" | "pending" | "missing" | "done"
-  >("all");
+  const [editingDraft, setEditingDraft] = useState<string>();
   const [editError, setEditError] = useState("");
   const editDirty = useRef(false);
-  function openCourse(name: string) {
+  const [scoreLocation, setScoreLocation] = useState<{goalId?:string; back: 3|4|5}>();
+  function openCourse(name: string, target?:{goalId?:string; back: 3|4|5}, draft?: BatchReportItem) {
+    setEditingDraft(draft?.localId);
+    setScoreLocation(target);
     editDirty.current = false;
     setEditError("");
     setActiveCourse(name);
@@ -229,24 +251,30 @@ export function AiEvaluationWizard({
   const [showExtraTargets, setShowExtraTargets] = useState(false);
   const batchAbortRef = useRef<AbortController | null>(null);
 
-  const isPlanPending = state.approval?.status === "待审核";
-  const missingCourses = useMemo(
-    () =>
-      state.courses
-        .filter((c) => !cycle.submitted[c.name] && !cycle.bindings?.[c.name])
-        .map((c) => ({name:c.name})),
-    [state.courses, cycle.submitted, cycle.bindings],
-  );
+  const namesInReview = useMemo(() => new Set(batchItems.map(r=>r.matchedCourse)),[batchItems]);
 
   const locked =
     cycle.locked || cycle.phase === "已发布" || cycle.phase === "院级审核";
   const reviewLocked =
     locked || Boolean(cycle.snapshot || cycle.archivedReport) || cycle.phase === "历史补录";
-  const {
-    complete: allSubmitted,
-    received: submittedCount,
-    waitingSource,
-  } = courseProgress(state, cycle);
+  const nameLocked = reviewLocked || !!cycle.archivedAt;
+  const reportIssues = useMemo(
+    () => reportProblems(batchItems, state, cycle, reviewLocked),
+    [batchItems, state, cycle, reviewLocked],
+  );
+  const evaluationIssues = useMemo(
+    () => evaluationProblems(state, report, cycle, namesInReview, sourceProblems),
+    [state,report,cycle,namesInReview,sourceProblems],
+  );
+  const pendingNames = useMemo(
+    () => awaiting || nameLocked ? [] : pendingCourseNames(state, cycle),
+    [awaiting, nameLocked, state, cycle],
+  );
+  const {totalCourses,reportCount,syllabusCount,waitingSource,optionalMaterials,invalidReportCourses,missingReportCourses} =
+    useMemo(()=>courseMaterials(state,cycle),[state,cycle]);
+  const submittedCount = totalCourses - missingReportCourses.length;
+  const allSubmitted = totalCourses>0 && reportCount===totalCourses;
+  const savedCount = state.courses.filter(c=>cycle.submitted[c.name]).length;
   const replacePlan =
     needsPlanReplacement(state, cycle) ||
     batchItems.length > 0 ||
@@ -255,50 +283,21 @@ export function AiEvaluationWizard({
   const keepResults = cycle.retainedResults !== undefined;
   const planRepeat = replacePlan || !!planStatus;
   const resultTitle = flow.published ? "评价结果与报告" : "达成预览与送审";
-  const zeroWeightPoints = useMemo(
-    () =>
-      state.points.filter(
-        (pt) => pt.supports.reduce((acc, s) => acc + s.weight, 0) <= 1e-6,
-      ),
-    [state.points],
-  );
+  const zeroWeightPoints = useMemo(() => state.points.filter(
+    pt=>pt.supports.length>0 && pt.supports.reduce((sum,s)=>sum+s.weight,0)<=1e-6
+  ),[state.points]);
   const readyPointsCount = useMemo(
     () => report.points.filter((p) => p.value !== null).length,
     [report.points],
   );
 
-  // 合并实时的方案结构异常：按观测点去重计数，避免 30 指标点 + 107 待核对叠成令人困惑的 137
-  const auditIssues = useMemo(() => {
-    const list: Array<{ pointId: string; message: string }> = [];
-    for (const pt of state.points) {
-      const sum = pt.supports.reduce((acc, s) => acc + s.weight, 0);
-      if (Math.abs(sum - 1) > 1e-6) {
-        list.push({
-          pointId: pt.id,
-          message: `观测点 ${pt.id} 课程权重合计为 ${sum.toFixed(2)}（≠ 1.00），请核对并补齐。`,
-        });
-      }
-      for (const s of pt.supports) {
-        if (s.level === "待核对") {
-          list.push({
-            pointId: pt.id,
-            message: `观测点 ${pt.id} 支撑课程「${s.course}」附表支撑等级标记为“待核对”。`,
-          });
-        }
-      }
-    }
-    return list;
-  }, [state.points]);
-
-  const liveStep1Issues = useMemo(() => {
-    const nonPointAnomalies = parsedAnomalies.filter((item) => !item.pointId);
-    return [...auditIssues, ...nonPointAnomalies];
-  }, [auditIssues, parsedAnomalies]);
-
-  const anomalousPointsCount = useMemo(
-    () => new Set(auditIssues.map((i) => i.pointId)).size,
-    [auditIssues],
-  );
+  const weightIssues = evaluationIssues.filter(item=>item.field==="weight");
+  const anomalousPointsCount = weightIssues.length;
+  const planIssues = uniqueIssues([
+    ...weightIssues,
+    ...evaluationIssues.filter(item=>item.step===1),
+    ...parsedAnomalies.filter(item=>!item.pointId).flatMap(item=>messageProblems(item.message,1,state)),
+  ]);
 
   async function processPlanFile(file: File) {
     if (locked || uploadBusy) return;
@@ -316,11 +315,10 @@ export function AiEvaluationWizard({
           keepResults
             ? "保留已保存的课程成绩。能唯一匹配且目标编号兼容的成绩继续使用，其余单独保留，不参与计算。旧大纲映射和复核结果将重置，未保存的上传内容会被清除。"
             : "保存成功后，将清除本批次的教学大纲映射（已关联 " +
-              syllabusCount +
+              state.courses.filter(c=>c.syllabusTargets?.length).length +
               " 门）、课程质量报告（已报送 " +
-              submittedCount +
+              savedCount +
               " 门）及未保存的上传内容，重置审核和达成结果。",
-          isPlanPending ? "当前待复核申请将撤回，替换后需重新报送。" : "",
           state.referenceReport?.length ? "原表 6 也将由新文档内容替换。" : "",
           "其他批次和历史归档不受影响。取消或上传失败将保留原数据。",
         ].join(""),
@@ -333,7 +331,6 @@ export function AiEvaluationWizard({
     clearNotice();
     setPlanStatus({ phase: "reading", repeat: planRepeat, detail: file.name });
     setParsingPlan(true);
-    setPlanError("");
     setParsedAnomalies([]);
     setPlanDiagnosticNote("");
     setPlanProgress(4);
@@ -497,7 +494,7 @@ export function AiEvaluationWizard({
       const preloaded = finalData.extractedCourseScores ?? [];
       if (preloaded.length > 0) {
         const newCourseNames = finalData.courses.map((c) => c.name);
-        setBatchItems(
+        setRawReports(
           mergeReports(
             preloaded.map((c, ci) => ({
               localId: `appform-${Date.now()}-${ci}`,
@@ -513,21 +510,16 @@ export function AiEvaluationWizard({
             })),
           ),
         );
-      } else setBatchItems([]);
+      } else setRawReports([]);
     } catch (e) {
       const aborted = e instanceof DOMException && e.name === "AbortError";
       setPlanStatus({
         phase: aborted ? "cancelled" : "failed",
         repeat: planRepeat,
-        detail: file.name,
+        detail: file.name + " · " + (aborted
+          ? "已取消或超时，请重新上传。"
+          : e instanceof Error ? e.message : "解析失败，请核对文件格式。"),
       });
-      setPlanError(
-        aborted
-          ? "本次解析已取消或超出 120 秒等待时间，可点击上方按钮重新上传识别。"
-          : e instanceof Error
-            ? e.message
-            : "解析失败，请核对文件格式",
-      );
       setPlanProgress(0);
     } finally {
       window.clearTimeout(safetyTimer);
@@ -542,19 +534,23 @@ export function AiEvaluationWizard({
   function resetReportFeedback() {
     setBatchPercent(0);
     setBatchStageText("");
-    setBatchSearch("");
+    setSelection((prev) => ({ ...initialReportSelection, layout:prev.layout }));
     setBatchError("");
     setReportStatus(null);
-    setFileIssues("");
-    setStep3CourseFilter("all");
+    setFileIssues([]);
   }
-  const hasReports = submittedCount > 0 || batchItems.length > 0;
-  const coverage = reportCoverage(state.courses, cycle, batchItems);
+  const hasReports = savedCount > 0 || batchItems.length > 0;
+  const coverage = reportCoverage(requiredCourses(state).map(name=>({name})), cycle, batchItems);
   const pending = batchItems.length;
+  const importedReports = batchItems.filter(row=>!row.localId.startsWith("manual-"));
+  const reportChecks = uniqueIssues([
+    ...reportIssues,
+    ...fileIssues.map((message): WizardIssue=>({message,step:3,field:"upload"})),
+    ...evaluationIssues.filter(i=>i.step===3),
+  ]);
   const pendingText = [
     coverage.pending ? coverage.pending + " 门待保存" : "",
     coverage.unmatched ? coverage.unmatched + " 份未匹配" : "",
-    coverage.conflicts ? coverage.conflicts + " 门重复待核对" : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -566,11 +562,15 @@ export function AiEvaluationWizard({
     syllabusStatus?.phase === "reading" ||
     syllabusStatus?.phase === "saving";
   function reportSaved(count: number, remaining: number) {
-    if (!remaining) setStep3CourseFilter("all");
+    setSelection(prev => {
+      const saved = batchItems.find(item => reportKey("", item) === prev.key);
+      return { ...prev, filter: !remaining && ["pending","review","missing"].includes(prev.filter) ? "all" : prev.filter,
+        key: saved && !remaining ? reportKey(saved.matchedCourse) : prev.key };
+    });
     setBatchPercent(0);
     setBatchStageText("");
     setReportStatus({
-      phase: remaining ? "review" : fileIssues ? "failed" : "saved",
+      phase: remaining ? "review" : fileIssues.length ? "failed" : "saved",
       repeat: reportStatus?.repeat ?? false,
       detail:
         "已保存 " +
@@ -578,7 +578,7 @@ export function AiEvaluationWizard({
         " 门课程报告。" +
         (remaining
           ? "还有报告待核对。"
-          : fileIssues
+          : fileIssues.length
             ? "部分文件未识别，请补传。"
             : "已按指标点更新计算结果。"),
     });
@@ -588,12 +588,18 @@ export function AiEvaluationWizard({
     files: FileList | File[],
     mode: ReportUploadMode,
   ) {
-    if (uploadBusy || batchAbortRef.current || locked || !files.length) return;
+    if (uploadBusy || batchAbortRef.current || nameLocked || !files.length) return;
     if (mode === "fill" && !coverage.canFill) return;
     const repeat = mode === "replace" && hasReports;
+    const selectedFiles = Array.from(files);
+    if (repeat && pending && !(await adminConfirm({
+      title: "替换待保存的课程报告？",
+      message: "成功识别新文件后将替换现有 " + pending + " 份未保存的报告，已保存的数据不变。",
+      confirmLabel: "继续上传",
+      tone: "warning",
+    }))) return;
     clearNotice();
     resetReportFeedback();
-    const selectedFiles = Array.from(files);
     const list = selectedFiles.filter((f) =>
       /\.(pdf|docx?|xlsx|xls|csv)$/iu.test(f.name),
     );
@@ -601,11 +607,9 @@ export function AiEvaluationWizard({
       setReportStatus({
         phase: "failed",
         repeat,
-        detail: "未识别到支持的文件。",
+        detail: "请选择 PDF、Word 或 Excel/CSV 格式的课程教学质量报告。",
       });
-      setBatchError(
-        "请选择 PDF、Word（.doc/.docx）或 Excel/CSV 格式的课程教学质量报告。",
-      );
+      setBatchError("");
       return;
     }
     setReportStatus({
@@ -646,8 +650,8 @@ export function AiEvaluationWizard({
       });
     }, 120);
 
-    const courseNames = state.courses.map((c) => c.name);
-    const errors: string[] = [];
+    const reportNames = reportCourseNames(state, cycle);
+    const errors = selectedFiles.filter(file=>!list.includes(file)).map(file=>"《"+file.name+"》文件格式不支持，请更换文件。");
     const results: BatchReportItem[] = [];
 
     try {
@@ -659,7 +663,7 @@ export function AiEvaluationWizard({
         try {
           const form = new FormData();
           form.append("file", file);
-          form.append("courseNames", JSON.stringify(courseNames));
+          form.append("courseNames", JSON.stringify(reportNames.originals));
           const res = await fetch("/api/accreditation/ai/parse-course-report", {
             method: "POST",
             headers: { Accept: "text/event-stream" },
@@ -739,16 +743,14 @@ export function AiEvaluationWizard({
             for (let ci = 0; ci < multiData.courses.length; ci++) {
               const c = multiData.courses[ci];
               results.push({
-                localId: `${file.name}-${Date.now()}-${i}-${ci}`,
+                localId: `upload-${Date.now()}-${i}-${ci}`,
                 fileName: file.name,
                 detectedCourseName: c.courseName,
                 usedAI: c.usedAI,
-                matchedCourse:
-                  matchImportedCourseName(
-                    c.courseName,
-                    courseNames,
-                    multiData.courses.length === 1 ? file.name : "",
-                  ).matched ?? "",
+                matchedCourse: reportNames.match(
+                  c.courseName,
+                  multiData.courses.length === 1 ? file.name : "",
+                ),
                 summary: c.summary,
                 saved: false,
                 objectives: c.objectives,
@@ -778,15 +780,13 @@ export function AiEvaluationWizard({
       }
       if (results.length > 0) {
         const staged = stageReports(
-          batchItems,
+          rawReports,
           results,
           mode,
           coverage.missing,
         );
-        setBatchItems(staged.rows);
+        setRawReports(staged.rows);
         finished = true;
-        const skipped = selectedFiles.length - list.length;
-        if (skipped) errors.push("已跳过 " + skipped + " 份不支持的文件。");
         if (mode === "fill" && !staged.added) {
           setReportStatus(null);
           setBatchError("没有匹配到缺少的课程，原列表未改变。请核对课程名称。");
@@ -806,8 +806,7 @@ export function AiEvaluationWizard({
                       ? staged.unmatchedSkipped + " 份未匹配，未加入列表。"
                       : "",
                   ].join("")
-                : (repeat ? "已用新文件替换待保存列表。" : "") +
-                  "保存后更新对应课程，未上传的已存成绩保留。",
+                : "",
           });
         }
       } else {
@@ -819,7 +818,7 @@ export function AiEvaluationWizard({
             (pending ? "上次待保存列表已保留。" : ""),
         });
       }
-      setFileIssues(errors.join("；"));
+      setFileIssues(errors);
     } finally {
       window.clearTimeout(safetyTimer);
       window.clearInterval(smoothTimer);
@@ -843,7 +842,7 @@ export function AiEvaluationWizard({
   function handleBatchDrop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault();
     setDraggingReports(false);
-    if (locked || batchParsing || busy) return;
+    if (nameLocked || uploadBusy) return;
     if (event.dataTransfer.files?.length) {
       void processBatchReportFiles(event.dataTransfer.files, "replace");
     }
@@ -859,8 +858,10 @@ export function AiEvaluationWizard({
     );
   }
   async function saveSingleBatchItem(item: BatchReportItem) {
-    if (uploadBusy || locked) return;
+    if (uploadBusy || nameLocked) return;
     setBatchError("");
+    if (reportIssues.some(issue => issue.rowId === item.localId))
+      return saveAllBatchItems(item);
     if (!item.matchedCourse) {
       setBatchError(
         `《${item.detectedCourseName || item.fileName}》尚未选择对应的支撑课程，请在下拉框中手动匹配后再保存。`,
@@ -878,7 +879,7 @@ export function AiEvaluationWizard({
       setBatchError("同一课程有多份结果，请先选择要保留的记录。");
       return false;
     }
-    if (goalsChanged(item) || invalidScore(item))
+    if (goalsChanged(item))
       return saveAllBatchItems(item);
     if (
       differsFromSaved(item) &&
@@ -907,20 +908,18 @@ export function AiEvaluationWizard({
     const ok = await onSaveCourseObj(
       item.matchedCourse,
       item.objectives,
-      `批量上传核对《${item.fileName}》并保存 OBJ 达成度`,
+      item.localId.startsWith("manual-") ? item.summary : `核对《${item.fileName}》并保存 OBJ 达成值`,
     );
     if (ok) {
       reportSaved(1, pending - 1);
-      setBatchItems((prev) => prev.filter((x) => x.localId !== item.localId));
+      setSelection(prev=>({...prev,key:reportKey(item.matchedCourse)}));
+      removeReports([item]);
     } else {
       setReportStatus({
         phase: "failed",
         repeat: reportStatus?.repeat ?? false,
         detail: "保存未成功，请核对后重试。",
       });
-      setBatchError(
-        `保存《${item.matchedCourse}》未通过校验（请查看页面顶部红色提示，常见原因：该课程已绑定平台正式成绩，或目标编号与课程大纲不一致）。`,
-      );
     }
     return ok;
   }
@@ -929,6 +928,19 @@ export function AiEvaluationWizard({
     (i) => !i.saved && i.matchedCourse && differsFromSaved(i),
   );
   const changedCount = new Set(conflicts.map((i) => i.matchedCourse)).size;
+  async function discardReports(items: BatchReportItem[]) {
+    if (uploadBusy || nameLocked || !items.length) return;
+    if (!(await adminConfirm({
+      title: "移除待保存的报告？",
+      message: "将丢弃 " + items.length + " 份未保存的修改，已保存的数据不变。",
+      confirmLabel: "确认移除", tone: "warning",
+    }))) return;
+    removeReports(items);
+    clearNotice();
+    setBatchError("");
+    if(items.length === pending) resetReportFeedback();
+    else setSelection(prev=>({...prev,filter:"all"}));
+  }
   function goalsChanged(item: BatchReportItem) {
     const course = state.courses.find((c) => c.name === item.matchedCourse);
     return (
@@ -937,80 +949,27 @@ export function AiEvaluationWizard({
         item.objectives.some((o) => !course.goals.some((g) => g.id === o.id)))
     );
   }
-  function invalidScore(item: BatchReportItem) {
-    return item.objectives.some(
-      ({ score }) => !Number.isFinite(score) || score < 0 || score > 1,
-    );
-  }
   async function saveAllBatchItems(single?: BatchReportItem) {
-    if (uploadBusy || locked) return;
+    if (uploadBusy || nameLocked) return;
     setBatchError("");
     const unsaved = single ? [single] : batchItems;
     if (unsaved.length === 0) return;
 
-    const unmatched = unsaved.filter((item) => !item.matchedCourse);
-    const seen = new Map<string, number>();
-    for (const item of unsaved) {
-      if (item.matchedCourse) {
-        seen.set(item.matchedCourse, (seen.get(item.matchedCourse) ?? 0) + 1);
-      }
-    }
-    const duplicates = [...seen.entries()]
-      .filter(([, cnt]) => cnt > 1)
-      .map(([name]) => name);
-
-    const blockingReasons: string[] = [];
-    const invalid = unsaved.filter(invalidScore);
-    if (invalid.length)
-      blockingReasons.push(
-        "请填写 0 到 1 之间的达成度：" +
-          invalid
-            .map((r) => r.matchedCourse || r.detectedCourseName)
-            .join("、"),
-      );
-    const changed = unsaved.filter(differsFromSaved);
-    const replacements = unsaved.filter(goalsChanged);
-    const blocked = replacements.filter((item) => {
-      const course = state.courses.find((c) => c.name === item.matchedCourse);
-      const targets = course?.syllabusTargets ?? [];
-      return (
-        state.confirmed ||
-        isPlanPending ||
-        course?.sourceCourseId ||
-        targets.length !== item.objectives.length ||
-        item.objectives.some((o) => !targets.some((t) => t.id === o.id))
-      );
-    });
-    if (blocked.length)
-      blockingReasons.push(
-        "报告目标与可更新的大纲不一致，请核对：" +
-          blocked.map((i) => i.matchedCourse).join("、"),
-      );
-    if (unsaved.some((item) => cycle.bindings?.[item.matchedCourse]))
-      blockingReasons.push(
-        "包含已绑定正式成绩的课程，请先保留已有成绩或核对绑定",
-      );
-    if (unmatched.length > 0) {
-      blockingReasons.push(
-        `有 ${unmatched.length} 条记录尚未匹配到培养方案支撑课程（${unmatched
-          .slice(0, 3)
-          .map((u) => u.detectedCourseName || u.fileName)
-          .join("、")}），请在下拉框手动选择或删除`,
-      );
-    }
-    if (duplicates.length > 0) {
-      blockingReasons.push(
-        `本次文件中同一课程有多条不同记录（${duplicates.slice(0, 4).join("、")}），请核对并选择要保留的记录`,
-      );
-    }
-    if (blockingReasons.length > 0) {
-      setBatchError(
-        "无法一键保存，请先处理以下定位问题：" +
-          blockingReasons.join("；") +
-          "。",
-      );
+    const problems = single
+      ? reportIssues.filter((problem) => problem.rowId === single.localId)
+      : reportIssues;
+    if (problems.length) {
+      if (single) jumpTo(problems[0]);
+      else revealIssue("wizard-report-problems", "button");
       return;
     }
+    const changed = unsaved.filter(differsFromSaved);
+    const replacements = unsaved.filter(goalsChanged);
+    if (!replacements.length && changed.length && !(await adminConfirm({
+      title: "确认更新已保存的 OBJ 达成值？",
+      message: "将覆盖 " + changed.length + " 门课程的达成值并清除受影响的复核记录。",
+      confirmLabel: "确认更新并保存", tone: "warning",
+    }))) return;
 
     if (
       replacements.length > 0 &&
@@ -1045,8 +1004,7 @@ export function AiEvaluationWizard({
         `批量保存 ${unsaved.length} 门课程，确认覆盖 ${changed.length} 门，按大纲重建 ${replacements.length} 门目标`,
       );
       if (ok) {
-        const savedIds = new Set(unsaved.map((i) => i.localId));
-        setBatchItems((prev) => prev.filter((x) => !savedIds.has(x.localId)));
+        removeReports(unsaved);
         reportSaved(unsaved.length, pending - unsaved.length);
       } else {
         setReportStatus({
@@ -1054,9 +1012,6 @@ export function AiEvaluationWizard({
           repeat: reportStatus?.repeat ?? false,
           detail: "本次报告未保存，请核对后重试。",
         });
-        setBatchError(
-          "批量保存被服务端校验拦截（请查看页面顶部红色提示，常见原因：某门课程目标编号与既有大纲不一致，或已绑定平台正式成绩需先解绑）。",
-        );
       }
     } finally {
       setSavingBatch(false);
@@ -1066,32 +1021,42 @@ export function AiEvaluationWizard({
   const mappings = useMemo(() => inspectMappings(state), [state]);
   const unmapped = mappings.filter((row) => !row.valid);
   const needReview = unmapped.length;
+  const actionableMappings = evaluationIssues.filter((item) => item.field === "mapping").length;
+  const syllabusSaveFailed = step === 2 && syllabusStatus?.phase === "failed" && !!saveError;
 
-  const syllabusCount = state.courses.filter(
-    (c) => c.syllabusTargets?.length,
-  ).length;
+  const previewingSyllabus = syllabusStatus?.phase === "review";
   // 旧版本曾给带权重的培养方案追加申请书解析标记，按原文件名纠正。
   const sourceName = state.source.replace(/（认证申请书表格结构化解析）$/u, "");
   const isApplicationFormSource =
     /申请书/u.test(state.source) &&
     (!/培养方案/u.test(sourceName) || /申请书/u.test(sourceName)) &&
-    (submittedCount > 0 ||
-      batchItems.some((item) => item.localId.startsWith("appform-")));
+    allSubmitted &&
+    !pending;
   const descriptions = awaiting
     ? ["待上传方案", "待上传", "待上传", "待核对", "待试算"]
     : [
-        state.requirements.length +
+        pendingNames.length ? pendingNames.length + " 组课名待确认" : state.requirements.length +
           " 项毕业要求 · " +
           state.points.length +
           " 个指标点",
-        "已关联 " + syllabusCount + " / " + state.courses.length + " 门",
+        (previewingSyllabus ? "已保存 " : "已关联 ") +
+          syllabusCount + " / " + totalCourses + " 门",
         pending
           ? pendingText
-          : submittedCount + " / " + state.courses.length + " 门已报送",
-        "权重异常 " + anomalousPointsCount + " · 待核对映射 " + needReview,
+          : invalidReportCourses.length ? `${reportCount} / ${totalCourses} 门成绩齐全`
+          : submittedCount + " / " + totalCourses + " 门已报送",
+        anomalousPointsCount || actionableMappings || previewingSyllabus
+          ? [
+              anomalousPointsCount && "权重待核对 " + anomalousPointsCount,
+              previewingSyllabus
+                ? "保存大纲后更新映射"
+                : actionableMappings && "待核对映射 " + actionableMappings,
+            ].filter(Boolean).join(" · ")
+          : needReview ? "课程目标齐全后核对映射" : "权重与 OBJ 映射已核对",
         readyPointsCount + " / " + report.points.length + " 个指标点已计算",
       ];
   const prepared = preparation(state, cycle, needReview);
+  if (pendingNames.length) prepared[0] = false;
   if (pending) prepared[2] = false;
   const outcomes = [planStatus, syllabusStatus, reportStatus];
   outcomes.forEach((s, i) => {
@@ -1109,11 +1074,19 @@ export function AiEvaluationWizard({
     sources: sourceProblems.length,
   });
   const { done, issue } = progress;
+  const waitingLabel =
+    !progress.locked && !evaluationIssues.length && !reportIssues.length
+      ? issue?.target === "reports"
+        ? pending ? "待保存" : "待报送"
+        : issue?.target === "source" ? "待同步" : null
+      : null;
   const steps = ([1, 2, 3, 4, 5] as const).map((num, i) => {
     const outcome = outcomes[i];
     const status: string =
       awaiting && num !== 1
         ? "blocked"
+        : num === 1 && pendingNames.length && !uploadBusy
+          ? "attention"
         : done[i]
           ? "complete"
           : num >= 4 && (issue || progress.returned)
@@ -1137,8 +1110,10 @@ export function AiEvaluationWizard({
           ? outcome.detail
           : descriptions[i],
       badgeLabel:
-        num === 4
-          ? progress.reviewLabel
+        num === 1 && pendingNames.length && !uploadBusy
+          ? "待确认"
+          : num === 4
+          ? waitingLabel ?? progress.reviewLabel
           : num === 5
             ? progress.resultLabel
             : outcome && (outcome.phase !== "saved" || done[i])
@@ -1176,11 +1151,21 @@ export function AiEvaluationWizard({
     }),
   );
   const [confirming, setConfirming] = useState(false);
+  function returnToReports() {
+    const firstDraft = batchItems[0];
+    setSelection({
+      ...initialReportSelection,
+      filter: !firstDraft && coverage.missing.size ? "missing" : "all",
+      key: firstDraft ? reportKey("", firstDraft) : "",
+    });
+    selectStep(3);
+    revealIssue("course-report-details");
+  }
   function resolveIssue() {
     if (!issue) return;
     switch (issue.target) {
       case "reports":
-        selectStep(3);
+        returnToReports();
         break;
       case "source":
         onNavigate("courses", { fromStep: step });
@@ -1202,71 +1187,106 @@ export function AiEvaluationWizard({
         selectStep(4);
     }
   }
-  function locateIssue(item = cycle.attainment?.returnIssues?.[0]) {
-    const point = item ? item.pointId : cycle.attainment?.returnPoint;
-    if (item && item.step!==4) {
-      if (item.step===3) {
-        setStep3CourseFilter("all");
-        setBatchSearch(state.courses.some(c=>c.name===item.course) ? item.course ?? "" : "");
-      }
-      selectStep(item.step);
+  function jumpTo(target: WizardIssue) {
+    if (uploadBusy || (reviewDirty && step === 4 && target.step !== 4)) return;
+    const { course, pointId, field, goalId } = target;
+    if (field==="source" || (field==="score" && !target.rowId && course && cycle.bindings?.[course])) {
+      onNavigate("courses",{fromStep:step});
       return;
     }
-    setReviewSelection({
-      filter: "all",
-      query: state.points.some(p=>p.id===point) ? point ?? "" : "",
-      requirement: point && state.points.some(p=>p.id===point) ? Number(point.split("-")[0]) : 1,
-    });
-    selectStep(4);
-    if (point)
-      window.requestAnimationFrame(() =>
-        document
-          .getElementById("review-point-" + point)
-          ?.scrollIntoView({ block: "center" }),
-      );
+    selectStep(target.step);
+    if (field === "upload") {
+      revealIssue("wizard-upload-" + target.step, "input[type=file]:not([hidden])");
+    } else if (target.step === 2) {
+      setSyllabusLocation({...target});
+    } else if (target.step === 3 && (course || target.rowId)) {
+      const row = batchItems.find(r=>target.rowId ? r.localId===target.rowId : r.matchedCourse===course);
+      setSelection({...initialReportSelection,layout:"single",key:reportKey(course??"",row)});
+      const name = row?.matchedCourse || course;
+      const editable = name && !nameLocked && !cycle.bindings?.[name] && !row?.mergeIssue &&
+        batchItems.filter(r=>r.matchedCourse===name).length<=1;
+      if (field==="score" && name && editable && (!row || !!row.matchedCourse)) {
+        openCourse(name,{goalId,back:step===4||step===5?step:3},row);
+        if(goalId) revealIssue("course-score-"+goalId,"input");
+      } else if(row) revealIssue("report-row-"+row.localId,"select:not(:disabled)");
+      else revealIssue("report-course-"+course);
+    } else if (target.step === 4) {
+      const point = state.points.find(p=>p.id===pointId) ??
+        state.points.find(p=>p.supports.some(s=>s.course===course));
+      setReviewSelection({
+        filter:"all",query:"",pointId:point?.id,
+        requirement:point ? Number(point.id.split("-")[0]) : target.requirement ?? 1,
+      });
+      const focusCourse = course ?? (field==="weight"?point?.supports[0]?.course:undefined);
+      if (point && focusCourse && point.supports.some(s=>s.course===focusCourse))
+        revealIssue("review-row-" + point.id + "::" + focusCourse, field === "weight" ? "input:not(:disabled)" : "select:not(:disabled)");
+      else revealIssue(point ? "review-point-" + point.id : "wizard-upload-4");
+    } else if (target.step === 3 && pointId) {
+      jumpTo({...target,step:4});
+    } else revealIssue("wizard-upload-" + target.step);
   }
-  const reviewAction =
-    issue && !locked ? (
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-        {issue.message}
-        <button className={btn} disabled={uploadBusy} onClick={resolveIssue}>
-          {issue.label} →
-        </button>
-      </div>
-    ) : null;
+  function locateIssue(item = cycle.attainment?.returnIssues?.[0]) {
+    if (item) jumpTo({...item,message:item.reason});
+    else if (cycle.attainment?.returnPoint)
+      jumpTo({step:4,pointId:cycle.attainment.returnPoint,message:"退回补正"});
+    else if (reportIssues.length || evaluationIssues.length)
+      jumpTo(reportIssues[0] ?? evaluationIssues[0]);
+    else resolveIssue();
+  }
+  function renderNotice(trial?:{points:Plan["points"];report:Report;invalid:WizardIssue[]}) {
+    if (reviewLocked) return null;
+    const invalidIds = new Set(trial?.invalid.map(i=>i.pointId));
+    const current = trial ? [
+      ...trial.invalid,
+      ...evaluationProblems({...state,points:trial.points}, trial.report,cycle,namesInReview,sourceProblems)
+        .filter(i=>i.field!=="weight"||!invalidIds.has(i.pointId)),
+    ] : evaluationIssues;
+    const problems = [...reportIssues, ...current];
+    const syncErrors=new Set(current.filter(i=>i.field==="source" && i.course && !cycle.submitted[i.course] && cycle.bindings?.[i.course]).map(i=>i.course));
+    const summary = reviewSummary({
+      issue, missing:coverage.missing.size, pending:coverage.pending+coverage.unmatched,
+      syncing:Math.max(0,waitingSource-syncErrors.size),
+      received:submittedCount===totalCourses?submittedCount:0,count:problems.length,dirty:!!trial,
+    });
+    if (!summary && (trial || !allSubmitted)) return null;
+    return <ReviewAction
+      key={summary?"attention":"complete"}
+      issue={summary}
+      count={submittedCount}
+      points={readyPointsCount}
+      disabled={uploadBusy || !!trial}
+      onResolve={summary ? resolveIssue : returnToReports}
+    >
+      <IssueList issues={problems} plan={state} onLocate={jumpTo} disabled={uploadBusy}
+        reviewDirty={!!trial} label={summary?.label?undefined:"查看并定位问题"}/>
+      {step===4 && !!zeroWeightPoints.length && !trial && onBatchEqualizeZeroWeights && (
+        <button type="button" className={btn} disabled={uploadBusy}
+          onClick={async()=>{
+            const confirmed = await adminConfirm({
+              title:"均分缺失的课程权重",
+              message:`将为 ${zeroWeightPoints.length} 个权重合计为 0 的指标点按支撑课程数均分初值，并清除相应的待核对标记。原始权重保留在审核记录中。确认执行？`,
+              confirmLabel:"确认均分初值",tone:"primary",
+            });
+            if(confirmed) await onBatchEqualizeZeroWeights(`按支撑课程数均分 ${zeroWeightPoints.length} 个零权重指标点的初值`);
+          }}>均分零权重（{zeroWeightPoints.length}）</button>
+      )}
+    </ReviewAction>;
+  }
   // 历史补录只含汇总分，没有本届培养方案，不能借用其他届次的课程。
   if (flow.historical) return renderApproval(false, locateIssue);
 
   const selectedCourseObj = state.courses.find((c) => c.name === activeCourse);
-  const namesInReview = new Set(batchItems.map((i) => i.matchedCourse));
-  const query = batchSearch.trim().toLowerCase();
-  const visibleDrafts =
-    step3CourseFilter === "all" || step3CourseFilter === "pending"
-      ? batchItems.filter((it) =>
-          (it.matchedCourse + it.detectedCourseName + it.fileName)
-            .toLowerCase()
-            .includes(query),
-        )
-      : [];
-  const visibleCourses = state.courses.filter(({ name }) => {
-    if (!name.toLowerCase().includes(query)) return false;
-    if (step3CourseFilter === "done") return !!cycle.submitted[name];
-    if (step3CourseFilter === "missing") return coverage.missing.has(name);
-    return step3CourseFilter === "all" && !namesInReview.has(name);
-  });
-  const filters = [
-    ["all", "全部", state.courses.length],
-    ["pending", "待保存", coverage.pending + coverage.unmatched],
-    ["done", "已保存", submittedCount],
-    ["missing", "待补录", coverage.missing.size],
-  ] as const;
+  const activeDraft = batchItems.find(r=>r.localId===editingDraft);
+  const returnAfterEdit = !!scoreLocation && scoreLocation.back !== 3 && !activeDraft;
 
   return (
     <div className="space-y-5">
-      {/* 顶部可视化 AI 评价进度总览条 */}
-      <div className="relative overflow-hidden rounded-2xl border border-indigo-200/80 bg-gradient-to-r from-indigo-50/90 via-sky-50/80 to-white p-5 shadow-sm">
+      {workspaceId && renderApproval(progress.canSubmit && !uploadBusy && !reviewDirty, locateIssue, {
+        step, preview: () => selectStep(5), blocked: uploadBusy || reviewDirty || awaiting,
+      })}
+      <section aria-label="评价材料与结果" className="relative overflow-hidden rounded-2xl border border-indigo-200/80 bg-gradient-to-r from-indigo-50/90 via-sky-50/80 to-white p-3 shadow-sm sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="min-w-0">
+          <div className="min-w-0 wrap-anywhere">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1 rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-bold text-white shadow-xs">
                 <Sparkles className="size-3" />
@@ -1275,9 +1295,7 @@ export function AiEvaluationWizard({
               <span className="rounded-full border border-indigo-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-indigo-800">
                 {state.name} · {state.version} · {cycle.name}
               </span>
-              <span className="rounded-full bg-sky-100 px-2 py-1 text-xs font-semibold text-sky-800">
-                {flow.stage}
-              </span>
+              <EvaluationBadge status={flow.stage} />
             </div>
             <p className="mt-2 text-xs text-slate-600">
               {awaiting ? (
@@ -1297,7 +1315,7 @@ export function AiEvaluationWizard({
             {!awaiting && (
               <>
                 {" "}
-                · 课程 {submittedCount}/{state.courses.length}
+                · 支撑课有效报送 {reportCount}/{totalCourses}
               </>
             )}
           </span>
@@ -1339,6 +1357,7 @@ export function AiEvaluationWizard({
               >
                 <div className="flex items-center gap-2">
                   <span
+                    aria-hidden="true"
                     className={
                       "flex size-6 shrink-0 items-center justify-center rounded-lg border text-xs font-extrabold transition-transform group-hover:scale-105 " +
                       (isComplete
@@ -1391,7 +1410,7 @@ export function AiEvaluationWizard({
                   </div>
                 </div>
                 <div
-                  className="text-[11px] leading-4 text-slate-500"
+                  className="text-[11px] leading-4 wrap-anywhere text-slate-500"
                   title={s.desc}
                 >
                   {s.desc}
@@ -1400,12 +1419,22 @@ export function AiEvaluationWizard({
             );
           })}
         </div>
-      </div>
+      </section>
 
+      <OptionalMaterials items={optionalMaterials} />
+      {saveError && !activeCourse && !syllabusSaveFailed && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900">
+          <span className="min-w-0 flex-1 basis-48 wrap-anywhere" role="alert">{saveError}</span>
+          <IssueList issues={messageProblems(saveError,step,state)} plan={state} onLocate={jumpTo} reviewDirty={reviewDirty} label="查看出错位置" title="保存失败"/>
+          <button type="button" className={btn} onClick={clearNotice}>关闭提示</button>
+        </div>
+      )}
       {flow.reportReturned && !!cycle.attainment?.returnIssues?.length && (
-        <section className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-          <h3 className="font-semibold">院级退回补正 · {cycle.attainment.returnIssues.length} 项</h3>
-          <ol className="mt-2 divide-y divide-amber-200">
+        <section className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-950">
+          <h3 className="font-semibold">
+            <EvaluationBadge status="已退回补正">院级退回补正 · {cycle.attainment.returnIssues.length} 项</EvaluationBadge>
+          </h3>
+          <ol className="mt-2 divide-y divide-rose-200">
             {cycle.attainment.returnIssues.map((item,i)=><li key={i} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <span className="min-w-0 flex-1 break-words">{i+1}. {[["培养方案","教学大纲","课程质量报告","评价数据核对"][item.step-1],item.pointId && "指标点 "+item.pointId,item.course,item.reason].filter(Boolean).join(" · ")}</span>
               <button type="button" className={btn} disabled={uploadBusy || reviewDirty} onClick={()=>locateIssue(item)}>定位到第 {item.step} 步</button>
@@ -1441,6 +1470,7 @@ export function AiEvaluationWizard({
       {step === 1 && (
         <section
           key="step-1"
+          id="wizard-upload-1"
           className={card + " wizard-panel-enter space-y-4"}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1459,7 +1489,7 @@ export function AiEvaluationWizard({
           </div>
           <UploadFeedback
             status={
-              planStatus ??
+              saveError && planStatus?.phase==="failed" ? null : planStatus ??
               (hasPlanFile
                 ? { phase: "saved", repeat: false, detail: state.source }
                 : null)
@@ -1474,7 +1504,7 @@ export function AiEvaluationWizard({
             onFiles={([file]) => void processPlanFile(file)}
             title={
               locked
-                ? "当前批次已送审院级终审、发布或归档，已锁定只读"
+                ? "达成度报告已送审、发布或归档，当前批次材料只读"
                 : "上传或替换当前培养方案并重新执行 AI 解析"
             }
             label={
@@ -1524,22 +1554,49 @@ export function AiEvaluationWizard({
             )}
           </WizardUploadArea>
 
-          {planError && (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
-              {planError}
+          {!awaiting && !parsingPlan && planIssues.length>0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/70 bg-amber-50/60 px-4 py-3 text-xs text-amber-900">
+              培养方案有 {planIssues.length} 项待核对。
+              <IssueList plan={state} issues={planIssues} title="培养方案核对提醒" label="查看并定位问题" onLocate={jumpTo} disabled={uploadBusy}/>
             </div>
           )}
 
           {planDiagnosticNote && (
             <p className="text-xs text-amber-800">{planDiagnosticNote}</p>
           )}
+          {!awaiting && !parsingPlan && (
+            <CourseNameCheck
+              key={state.source + ":" + planRevision}
+              plan={state}
+              cycle={cycle}
+              pending={pendingNames}
+              disabled={uploadBusy || nameLocked}
+              onReview={async (input) => {
+                const ok = await onReviewCourseName(input);
+                if (!ok) return false;
+                setPlanStatus(null);
+                if (input.decision !== "keep") {
+                  setSyllabusStatus((prev) =>
+                    prev?.phase === "review" ? { ...prev, detail: "" } : null,
+                  );
+                  resetReportFeedback();
+                  setRawReports(rows => rows.map(row => {
+                    if (row.saved) return row;
+                    if (input.decision === "merge" && row.matchedCourse === input.from)
+                      return {...row, matchedCourse:input.to};
+                    if (input.decision === "undo" && row.detectedCourseName === input.from && row.matchedCourse === input.to)
+                      return {...row, matchedCourse:input.from};
+                    return row;
+                  }));
+                }
+                return true;
+              }}
+            />
+          )}
           {!awaiting && (
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
               <span>
-                达标阈值 {state.threshold}　·　
-                {liveStep1Issues.length
-                  ? "异常项将在第四步评价数据核对"
-                  : "权重合计正常"}
+                达标阈值 {state.threshold}
               </span>
               <button
                 className={primaryBtn}
@@ -1554,15 +1611,23 @@ export function AiEvaluationWizard({
       )}
       <div hidden={step !== 2}>
         <SyllabusStep
+          location={syllabusLocation}
+          onLocate={jumpTo}
           key={state.source + ":" + planRevision}
-          status={syllabusStatus}
+          status={syllabusSaveFailed && saveError
+            ? { ...syllabusStatus, detail: saveError }
+            : syllabusStatus}
           onStatus={(status) => {
             if (status?.phase === "reading") clearNotice();
             setSyllabusStatus(status);
           }}
           plan={state}
+          cycle={cycle}
+          pendingNames={pendingNames.length}
+          previous={() => selectStep(1)}
+          chooseSaved={(course, pointId, goalId) => onSaveReview([{course, pointId, goalId}])}
           busy={busy}
-          locked={locked || state.confirmed || isPlanPending}
+          locked={nameLocked}
           save={async (items) => {
             const ok = await onSaveSyllabi(items);
             if (ok) {
@@ -1576,93 +1641,53 @@ export function AiEvaluationWizard({
       {step === 3 && (
         <div key="step-3" className="wizard-panel-enter space-y-4">
           <section className={card + " space-y-4"}>
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  上传课程质量报告
-                </h2>
-                <p className="mt-1 text-xs text-slate-500">
-                  上传汇总表或多份报告，按毕业要求和指标点查看 OBJ 达成值。
-                </p>
-              </div>
-              <span
-                className={
-                  "rounded-full px-3 py-1 text-xs font-semibold " +
-                  (isApplicationFormSource
-                    ? "bg-emerald-50 text-emerald-800"
-                    : "bg-sky-50 text-sky-800")
-                }
-              >
-                {isApplicationFormSource
-                  ? `免重传模式 · 已入库 ${submittedCount} / ${state.courses.length} 门`
-                  : `已报送 ${submittedCount} / ${state.courses.length} 门`}
-              </span>
-            </div>
-            <UploadFeedback
-              status={
-                reportStatus ??
-                (allSubmitted && !pending
-                  ? {
-                      phase: "saved",
-                      repeat: false,
-                      detail: "已保存 " + submittedCount + " 门课程报告。",
-                    }
-                  : null)
-              }
+            <ReportFeedback
+              problems={reportIssues}
+              items={importedReports}
+              rawCount={rawReports.filter(row=>!row.localId.startsWith("manual-")).length}
+              plan={state}
+              cycle={cycle}
+              status={saveError && reportStatus?.phase==="failed" ? null : reportStatus}
             >
-              {reportStatus?.phase === "saved" && allSubmitted && !pending && (
-                <button
-                  type="button"
-                  className={btn}
-                  disabled={uploadBusy}
-                  onClick={() => selectStep(4)}
-                >
-                  前往评价数据核对 →
-                </button>
-              )}
-            </UploadFeedback>
+              {!batchParsing && !!reportChecks.length &&
+                <span id="wizard-report-problems"><IssueList issues={reportChecks} plan={state} onLocate={jumpTo} title="课程质量报告核对问题" disabled={uploadBusy||nameLocked}/></span>}
+              {waitingSource>0 && !sourceProblems.length && <button type="button" className={btn}
+                disabled={uploadBusy} onClick={()=>onNavigate("courses",{fromStep:3})}>核对 {waitingSource} 门待同步课程</button>}
+            </ReportFeedback>
             <div
+              id="wizard-upload-3"
               onDragOver={(e) => {
                 e.preventDefault();
-                if (!locked && !batchParsing) setDraggingReports(true);
+                if (!nameLocked && !uploadBusy) setDraggingReports(true);
               }}
               onDragLeave={() => setDraggingReports(false)}
               onDrop={handleBatchDrop}
               className={
-                "rounded-2xl border-2 border-dashed p-6 text-center transition-all duration-200 " +
-                (draggingReports
-                  ? "scale-[1.01] border-indigo-500 bg-indigo-50/70"
-                  : "border-sky-200 bg-gradient-to-b from-sky-50/40 to-white hover:border-indigo-300")
+                "flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 " +
+                (draggingReports ? "border-sky-500 bg-sky-50" : "border-slate-200 bg-slate-50")
               }
             >
-              <UploadCloud className="mx-auto mb-2 size-8 text-indigo-600" />
-              <p className="text-sm font-bold text-slate-900">
-                {draggingReports
-                  ? "松开即可开始 AI 实时识别汇总报告中的全部课程 OBJ"
-                  : state.courses.length > 0
-                    ? `拖入 1 份汇总课程报告（含全部 ${state.courses.length} 门课程），或一次性多选多份单课报告`
-                    : "拖入 1 份汇总课程报告，或一次性多选多份单课报告"}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                {hasReports
-                  ? "重新选择或拖入文件将替换整个待保存列表，保存后覆盖对应课程的成绩。"
-                  : "按教学大纲匹配 OBJ 得分，按毕业要求和指标点汇总。"}
-              </p>
-              <div className="mt-2.5 flex flex-wrap justify-center gap-2">
-                <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800">
-                  Excel / CSV 汇总表
-                </span>
-                <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800">
-                  PDF / Word (.doc / .docx)
-                </span>
-                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
-                  按课程匹配
-                </span>
+              <div className="flex min-w-0 items-center gap-3">
+                <UploadCloud aria-hidden className="size-6 shrink-0 text-sky-700" />
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">
+                    {draggingReports ? "松开文件，识别 OBJ 达成值" : "课程目标达成值"}
+                  </h2>
+                  <p className="mt-0.5 text-xs leading-5 text-slate-600">
+                    {isApplicationFormSource && "免重传模式 · "}
+                    支撑课程已报送 {reportCount} / {totalCourses} 门
+                    {!nameLocked && !hasReports && " · 可拖入 Excel、CSV、PDF 或 Word 文件，也可逐门补录"}
+                    {nameLocked && " · 当前批次只读"}
+                  </p>
+                </div>
               </div>
-              <div className="mt-3 flex flex-wrap justify-center gap-2.5">
+              {!nameLocked && <div className="flex flex-wrap justify-center gap-2">
                 <label
                   className={
-                    (pending && !batchParsing ? btn : primaryBtn) +
+                    (hasReports && !batchParsing
+                      ? btn
+                      : "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-sky-700 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-sky-800") +
+                    " relative focus-within:ring-2 focus-within:ring-sky-400 focus-within:ring-offset-2" +
                     (locked || uploadBusy
                       ? " cursor-not-allowed opacity-40"
                       : " cursor-pointer")
@@ -1682,12 +1707,12 @@ export function AiEvaluationWizard({
                       : "上传中…"
                     : hasReports
                       ? "重新上传课程质量报告"
-                      : "上传汇总报告 / 批量选择课程质量报告"}
+                      : "上传课程质量报告"}
                   <input
                     type="file"
                     multiple
                     accept=".pdf,.doc,.docx,.xlsx,.xls,.csv"
-                    hidden
+                    className="sr-only"
                     disabled={locked || uploadBusy}
                     onChange={(e) => handleBatchInputChange(e, "replace")}
                   />
@@ -1695,7 +1720,7 @@ export function AiEvaluationWizard({
                 {coverage.canFill && !batchParsing && !locked && (
                   <label
                     className={
-                      btn +
+                      btn + " relative focus-within:ring-2 focus-within:ring-sky-400 focus-within:ring-offset-2" +
                       (uploadBusy
                         ? " cursor-not-allowed opacity-40"
                         : " cursor-pointer")
@@ -1711,7 +1736,7 @@ export function AiEvaluationWizard({
                       type="file"
                       multiple
                       accept=".pdf,.doc,.docx,.xlsx,.xls,.csv"
-                      hidden
+                      className="sr-only"
                       disabled={uploadBusy}
                       onChange={(e) => handleBatchInputChange(e, "fill")}
                     />
@@ -1727,9 +1752,9 @@ export function AiEvaluationWizard({
                     取消本次识别
                   </button>
                 )}
-              </div>
+              </div>}
               {batchParsing && batchPercent > 0 && (
-                <div className="mx-auto mt-4 max-w-xl text-left">
+                <div className="w-full text-left">
                   <div className="flex items-center justify-between gap-3 text-xs font-semibold text-indigo-800">
                     <span
                       className="min-w-0 flex-1 truncate"
@@ -1751,62 +1776,19 @@ export function AiEvaluationWizard({
               )}
             </div>
 
-            {fileIssues && (
-              <div
-                role="alert"
-                className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900"
-              >
-                {fileIssues}
-              </div>
-            )}
             {batchError && (
               <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
                 {batchError}
+                {!reportIssues.length && <button type="button" className="ml-2 font-semibold underline"
+                  onClick={()=>jumpTo({step:3,field:"upload",message:batchError})}>定位到上传区</button>}
               </div>
             )}
 
-            {!batchParsing && pending > 0 && (
-              <div className="flex flex-col items-center gap-2.5 text-center">
-                <p
-                  id="report-save-summary"
-                  className="text-sm font-semibold text-slate-700 tabular-nums"
-                >
-                  {pendingText}
-                  {changedCount > 0 && (
-                    <span className="inline-block text-amber-800">
-                      <span className="mx-2 text-slate-400">·</span>
-                      将覆盖 {changedCount} 门已有成绩
-                    </span>
-                  )}
-                </p>
-                <button
-                  type="button"
-                  className={
-                    primaryBtn +
-                    " min-h-12 w-full max-w-72 text-sm! shadow-md! focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
-                  }
-                  aria-describedby="report-save-summary"
-                  disabled={locked || busy || savingBatch || batchParsing}
-                  onClick={() => void saveAllBatchItems()}
-                >
-                  {savingBatch ? (
-                    <RefreshCw aria-hidden className="size-4 animate-spin" />
-                  ) : (
-                    <Save aria-hidden className="size-5" />
-                  )}
-                  {savingBatch
-                    ? "保存中…"
-                    : changedCount
-                      ? "覆盖并保存报告"
-                      : "保存报告数据"}
-                </button>
-              </div>
-            )}
             {!batchParsing && changedCount > 0 && (
               <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
                 <details>
                   <summary className="cursor-pointer font-semibold">
-                    查看新旧成绩与目标变化（{changedCount} 门）
+                    查看 OBJ 达成值与编号变化（{changedCount} 门）
                   </summary>
                   <div className="mt-2 max-h-64 overflow-auto text-xs leading-6">
                     {conflicts.map((item) => (
@@ -1843,396 +1825,42 @@ export function AiEvaluationWizard({
                 </p>
               </div>
             )}
-            {/* 批量解析结果核对与审核区（直接展示，无冗余嵌套折叠） */}
             {!batchParsing && (state.courses.length > 0 || pending > 0) && (
-              <div className="space-y-3 rounded-2xl border border-indigo-200/80 bg-indigo-50/30 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900">
-                      {byRequirement
-                        ? "毕业要求与指标点支撑明细"
-                        : "课程报告与 OBJ 达成度"}
-                    </h3>
-                    <p className="mt-1 text-xs text-slate-500">
-                      点击 OBJ
-                      查看计算过程。成绩保存在当前批次，指标点和权重在第四步核对。
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      className={btn}
-                      type="button"
-                      onClick={() => setByRequirement((v) => !v)}
-                    >
-                      {byRequirement ? "按课程查看" : "按毕业要求查看"}
-                    </button>
-                    <input
-                      type="text"
-                      value={batchSearch}
-                      onChange={(e) => setBatchSearch(e.target.value)}
-                      placeholder="搜索课程名称…"
-                      className="w-44 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs outline-none focus:border-indigo-500"
-                    />
-                    {pending > 0 && (
-                      <button
-                        type="button"
-                        disabled={uploadBusy}
-                        onClick={() => {
-                          setBatchItems([]);
-                          resetReportFeedback();
-                          clearNotice();
-                        }}
-                        className={btn}
-                      >
-                        <Trash2 className="size-3.5" />
-                        清空待保存列表
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div
-                  className="flex flex-wrap items-center gap-1"
-                  aria-label="课程报告筛选"
-                >
-                  {filters.map(([key, label, count]) => (
-                    <button
-                      type="button"
-                      key={key}
-                      aria-pressed={step3CourseFilter === key}
-                      onClick={() => setStep3CourseFilter(key)}
-                      className={
-                        "rounded-lg px-3 py-1.5 text-xs font-semibold " +
-                        (step3CourseFilter === key
-                          ? "bg-sky-700 text-white"
-                          : "text-slate-600 hover:bg-sky-50")
-                      }
-                    >
-                      {label}（{count}）
-                    </button>
-                  ))}
-                </div>
-                <div
-                  key={step3CourseFilter}
-                  className="max-h-[520px] space-y-2.5 overflow-y-auto pr-1"
-                >
-                  {!visibleDrafts.length && !visibleCourses.length && (
-                    <p className="py-6 text-center text-xs text-slate-500">
-                      当前筛选条件下没有课程。
-                    </p>
-                  )}
-                  {visibleDrafts.map((item) => {
-                    const duplicateCount = item.matchedCourse
-                      ? batchItems.filter(
-                          (x) =>
-                            !x.saved && x.matchedCourse === item.matchedCourse,
-                        ).length
-                      : 0;
-                    const isUnmatched = !item.matchedCourse;
-                    const isDuplicate = duplicateCount > 1;
-                    return (
-                      <div
-                        key={item.localId}
-                        className={
-                          "rounded-xl border bg-white p-3.5 text-xs " +
-                          (isUnmatched || isDuplicate
-                            ? "border-rose-300 bg-rose-50/20"
-                            : "border-slate-200")
-                        }
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <FileText className="size-4 text-indigo-600" />
-                            <strong className="text-slate-900">
-                              {item.detectedCourseName || item.fileName}
-                            </strong>
-                            <span className="text-[11px] text-slate-400">
-                              （{item.fileName}）→ 匹配课程：
-                            </span>
-                            <select
-                              disabled={locked || uploadBusy}
-                              value={item.matchedCourse}
-                              onChange={(e) => {
-                                const value = e.target.value;
-                                setBatchError("");
-                                setBatchItems((prev) =>
-                                  prev.map((x) =>
-                                    x.localId === item.localId
-                                      ? {
-                                          ...x,
-                                          matchedCourse: value,
-                                        }
-                                      : x,
-                                  ),
-                                );
-                              }}
-                              className={
-                                "rounded-lg border px-2 py-1 text-xs font-semibold " +
-                                (isUnmatched || isDuplicate
-                                  ? "border-rose-300 bg-rose-50 text-rose-800"
-                                  : "border-slate-200 bg-slate-50 text-slate-800")
-                              }
-                            >
-                              <option value="">
-                                — 未自动匹配，请手动选择支撑课程 —
-                              </option>
-                              {state.courses.map((c) => (
-                                <option key={c.name} value={c.name}>
-                                  {c.name}
-                                </option>
-                              ))}
-                            </select>
-                            {item.matchedCourse &&
-                              item.detectedCourseName &&
-                              item.matchedCourse !==
-                                item.detectedCourseName && (
-                                <span className="text-xs text-slate-500">
-                                  课程名称有差异，仅作提示
-                                </span>
-                              )}
-                            {isDuplicate && (
-                              <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700">
-                                结果不一致，请核对
-                              </span>
-                            )}
-                            {isDuplicate && (
-                              <button
-                                type="button"
-                                disabled={busy || savingBatch}
-                                className={btn}
-                                onClick={() => {
-                                  setBatchItems((prev) =>
-                                    prev.filter(
-                                      (x) =>
-                                        x.saved ||
-                                        x.localId === item.localId ||
-                                        x.matchedCourse !== item.matchedCourse,
-                                    ),
-                                  );
-                                  setBatchError("");
-                                }}
-                              >
-                                保留这条
-                              </button>
-                            )}
-                            {differsFromSaved(item) && (
-                              <span className="text-xs font-bold text-amber-800">
-                                与已存成绩不同，可在上方批量核对
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={
-                                locked ||
-                                isUnmatched ||
-                                isDuplicate ||
-                                busy ||
-                                savingBatch
-                              }
-                              onClick={() => void saveSingleBatchItem(item)}
-                              className="rounded-lg bg-emerald-600 px-2.5 py-1 font-semibold text-white hover:bg-emerald-700 disabled:opacity-40"
-                            >
-                              审核并保存
-                            </button>
-                            <button
-                              type="button"
-                              aria-label="移除该条"
-                              disabled={uploadBusy}
-                              onClick={() => {
-                                setBatchError("");
-                                if (pending === 1) resetReportFeedback();
-                                setBatchItems((prev) =>
-                                  prev.filter(
-                                    (x) => x.localId !== item.localId,
-                                  ),
-                                );
-                              }}
-                              className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                            >
-                              <Trash2 className="size-3.5" />
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                          {item.objectives.map((obj, oi) => (
-                            <div
-                              key={oi}
-                              className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1"
-                            >
-                              <span className="font-mono font-bold text-indigo-700">
-                                <ObjectiveLink
-                                  course={
-                                    item.matchedCourse ||
-                                    item.detectedCourseName
-                                  }
-                                  goal={obj.id}
-                                  draft={{
-                                    score: Number.isFinite(obj.score)
-                                      ? obj.score
-                                      : null,
-                                    name: obj.name,
-                                    file: item.fileName,
-                                  }}
-                                />
-                              </span>
-                              <span>达成度</span>
-                              <input
-                                type="number"
-                                step="0.0001"
-                                min="0"
-                                max="1"
-                                disabled={locked || uploadBusy}
-                                value={
-                                  Number.isFinite(obj.score) ? obj.score : ""
-                                }
-                                onChange={(e) => {
-                                  const v = e.target.valueAsNumber;
-                                  setBatchError("");
-                                  setBatchItems((prev) =>
-                                    prev.map((x) =>
-                                      x.localId === item.localId
-                                        ? {
-                                            ...x,
-                                            objectives: x.objectives.map(
-                                              (o, idx) =>
-                                                idx === oi
-                                                  ? { ...o, score: v }
-                                                  : o,
-                                            ),
-                                          }
-                                        : x,
-                                    ),
-                                  );
-                                }}
-                                className="w-24 rounded border border-slate-200 bg-white px-1.5 py-0.5 tabular-nums"
-                              />
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-                  {byRequirement ? (
-                    <RequirementCourseScores
-                      state={state}
-                      cycle={cycle}
-                      report={report}
-                      visible={visibleCourses}
-                      disabled={uploadBusy}
-                      edit={
-                        locked
-                          ? undefined
-                          : (name) => {
-                              if (namesInReview.has(name))
-                                setStep3CourseFilter("pending");
-                              else openCourse(name);
-                            }
-                      }
-                    />
-                  ) : (
-                    visibleCourses.map((course) => {
-                      const { name, goals } = course;
-                      const saved = !!cycle.submitted[name];
-                      const bound = !!cycle.bindings?.[name];
-                      return (
-                        <article
-                          key={name}
-                          className="rounded-xl border border-slate-200 bg-white p-3.5 text-xs"
-                        >
-                          <div className="flex flex-wrap items-center gap-2">
-                            <FileText className="size-4 text-indigo-600" />
-                            <strong className="text-slate-900">{name}</strong>
-                            <span
-                              className={
-                                saved ? "text-emerald-700" : "text-amber-700"
-                              }
-                            >
-                              {saved ? "已保存" : bound ? "待同步" : "待补录"}
-                            </span>
-                            <span className="text-slate-500">
-                              {inferCourseCategory(name, course.category) ===
-                              "PUBLIC"
-                                ? "外院"
-                                : "本院"}
-                            </span>
-                            {bound ? (
-                              <span className="ml-auto text-slate-500">
-                                平台正式成绩 · 只读
-                              </span>
-                            ) : namesInReview.has(name) ? (
-                              <button
-                                className={btn + " ml-auto"}
-                                onClick={() => setStep3CourseFilter("pending")}
-                              >
-                                查看待保存版本
-                              </button>
-                            ) : (
-                              !locked && (
-                                <button
-                                  type="button"
-                                  className={btn + " ml-auto"}
-                                  disabled={uploadBusy}
-                                  onClick={() => openCourse(name)}
-                                >
-                                  {saved ? "修改成绩" : "单课补录"}
-                                </button>
-                              )
-                            )}
-                          </div>
-                          {goals.length > 0 && (
-                            <div className="mt-2 flex flex-wrap gap-2">
-                              {goals.map((g) => (
-                                <ObjectiveLink
-                                  key={g.id}
-                                  course={name}
-                                  goal={g.id}
-                                  className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 tabular-nums"
-                                >
-                                  {g.id}　
-                                  {cycle.scores[name]?.[g.id]?.toFixed(4) ??
-                                    "待出分"}
-                                </ObjectiveLink>
-                              ))}
-                            </div>
-                          )}
-                        </article>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            )}
-            {waitingSource > 0 && (
-              <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                已绑定的 {waitingSource} 门课程待同步正式成绩，请核对数据来源。
-              </p>
-            )}
-            {allSubmitted && !pending && (
-              <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs font-semibold text-emerald-800">
-                <CheckCircle2 className="size-4 text-emerald-600" />
-                全部 {state.courses.length}{" "}
-                门支撑课程均已报送入库，可继续单课微调或前往第四步评价数据核对。
-              </div>
+              <ReportReviewBoard
+                plan={state}
+                cycle={cycle}
+                drafts={batchItems}
+                selection={selection}
+                select={setSelection}
+                locked={nameLocked}
+                busy={uploadBusy}
+                saving={savingBatch}
+                source={() => onNavigate("courses", { fromStep: 3 })}
+                onEdit={(row, goalId) => {
+                  openCourse(row.name, goalId ? {goalId, back:3} : undefined, row.draft);
+                  if (goalId) revealIssue("course-score-"+goalId, "input");
+                }}
+                match={(item, matchedCourse) => {
+                  setBatchError("");
+                  setRawReports(prev => prev.map(r => r.localId===item.localId ? {...r,matchedCourse} : r));
+                  setSelection(prev=>({...prev,filter:"all",key:reportKey(matchedCourse,item),query:""}));
+                }}
+                discard={items => void discardReports(items)}
+                save={item=>void (item ? saveSingleBatchItem(item) : saveAllBatchItems())}
+              />
             )}
           </section>
 
-          {selectedCourseObj && !locked && !cycle.bindings?.[activeCourse] && (
+          {selectedCourseObj && !nameLocked && !cycle.bindings?.[activeCourse] && (
             <AdminModal
               open
-              placement="right"
-              size="xl"
+              size={selectedCourseObj.goals.length || activeDraft ? "md" : "xl"}
               busy={uploadBusy || confirming}
               title={
                 activeCourse +
-                (cycle.submitted[activeCourse] ? " · 修改成绩" : " · 单课补录")
+                (cycle.submitted[activeCourse] || activeDraft ? " · 编辑 OBJ 达成值" : " · 补录 OBJ 达成值")
               }
-              description={
-                cycle.name +
-                " · 保存后重新计算相关指标点，已复核的成绩需重新核对。"
-              }
+              description={returnAfterEdit ? "保存后重新计算并返回原步骤。" : "确认后列为待保存，可单独保存或批量提交。"}
               onClose={async () => {
                 if (editDirty.current) {
                   setConfirming(true);
@@ -2249,12 +1877,12 @@ export function AiEvaluationWizard({
                 setActiveCourse("");
               }}
             >
-              {editError && (
+              {(editError || saveError) && (
                 <p
                   role="alert"
                   className="mb-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-800"
                 >
-                  {editError}
+                  {saveError || editError}
                 </p>
               )}
               <div
@@ -2268,16 +1896,30 @@ export function AiEvaluationWizard({
                   course={selectedCourseObj}
                   state={state}
                   cycle={cycle}
-                  disabled={locked}
+                  disabled={nameLocked}
                   busy={uploadBusy}
                   compact
+                  staging={!returnAfterEdit}
+                  initialObjectives={reviewObjectives(selectedCourseObj,cycle,activeDraft)}
                   onSaveCourseObj={async (name, rows, reason) => {
+                    if (!returnAfterEdit) {
+                      const id=activeDraft?.localId ?? "manual-"+(crypto.randomUUID?.() ?? Date.now());
+                      setRawReports(prev=>stageAttainments(prev,activeDraft,name,rows,id,reason));
+                      setSelection(prev=>({...prev,filter:prev.filter==="pending"?"pending":"all",key:"draft:"+id}));
+                      setActiveCourse("");
+                      setScoreLocation(undefined);
+                      setBatchError("");
+                      clearNotice();
+                      setReportStatus(null);
+                      return true;
+                    }
                     const ok = await onSaveCourseObj(name, rows, reason);
                     if (ok) {
                       setActiveCourse("");
-                      if (step3CourseFilter === "missing")
-                        setStep3CourseFilter("all");
+                      setSelection(prev=>({...prev,filter:"all",key:reportKey(name)}));
                       reportSaved(1, pending);
+                      if(scoreLocation && scoreLocation.back!==3) selectStep(scoreLocation.back);
+                      setScoreLocation(undefined);
                     } else
                       setEditError(
                         "未能保存，请核对目标编号、成绩及审核状态。",
@@ -2308,6 +1950,7 @@ export function AiEvaluationWizard({
       {step === 4 && (
         <section
           key="step-4"
+          id="wizard-upload-4"
           className={card + " wizard-panel-enter space-y-4"}
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -2318,7 +1961,7 @@ export function AiEvaluationWizard({
               <p className="mt-1 text-xs text-slate-500">
                 {reviewLocked
                   ? "当前评价只读，可查看指标点得分与课程贡献。"
-                  : "直接调整 OBJ 与支撑权重，实时试算达成度。每个指标点的课程权重合计应为 100%。"}
+                  : "核对每个指标点的课程目标与支撑权重。各项权重合计应为 100%，可实时试算。"}
                 达标阈值 {state.threshold}。
               </p>
             </div>
@@ -2356,13 +1999,6 @@ export function AiEvaluationWizard({
             </div>
           </div>
 
-          {flow.reportReturned && !cycle.attainment?.returnIssues?.length && (
-            <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-              退回补正 {cycle.attainment?.returnPoint} ·{" "}
-              {cycle.reportReturnReason}
-            </div>
-          )}
-          {!reviewDirty && reviewAction}
           {showExtraTargets && extraTargets.length > 0 && (
             <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900">
               {extraTargets.map((x, i) => (
@@ -2371,54 +2007,9 @@ export function AiEvaluationWizard({
             </div>
           )}
 
-          {/* 步骤 4：0 权重专项诊断说明 + 一键均分初值 */}
-          {state.points.length > 0 && zeroWeightPoints.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50/85 px-4 py-3 text-xs text-amber-950">
-              <div className="min-w-0 flex-1">
-                <strong className="font-bold">
-                  {zeroWeightPoints.length} 个指标点缺少定量课程权重
-                </strong>
-                <p className="mt-0.5 text-amber-900/90">
-                  请按培养方案逐项核定。也可先按支撑课程数均分，再调整各门课程的比例。
-                </p>
-              </div>
-              <div className="flex shrink-0 flex-wrap items-center gap-2">
-                {onBatchEqualizeZeroWeights && (
-                  <button
-                    type="button"
-                    disabled={busy || reviewLocked || reviewDirty}
-                    className={primaryBtn}
-                    onClick={async () => {
-                      const confirmed = await adminConfirm({
-                        title: "一键为全部 0 权重观测点均分初值",
-                        message: `系统将为当前 ${zeroWeightPoints.length} 个权重和为 0 的观测点按支撑课程数均分初值（合计严格等于 1.00），并清除其「待核对」标记，原始 0% 仍保留在审计追溯中。确认执行？`,
-                        confirmLabel: "确认均分初值",
-                        tone: "primary",
-                      });
-                      if (!confirmed) return;
-                      await onBatchEqualizeZeroWeights(
-                        `原文档未注明定量支撑权重，在步骤 4 人工确认按支撑课程数均分 ${zeroWeightPoints.length} 个观测点初值`,
-                      );
-                    }}
-                  >
-                    <Sparkles className="size-3.5" />
-                    一键均分全部 {zeroWeightPoints.length} 个 0 权重观测点
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className={btn}
-                  disabled={busy || reviewLocked || reviewDirty}
-                  onClick={() => selectStep(1)}
-                >
-                  <RefreshCw className="size-3.5" />
-                  回步骤 1 替换方案
-                </button>
-              </div>
-            </div>
-          )}
-
           <PointReviewTable
+            renderNotice={renderNotice}
+            pendingCourses={namesInReview}
             plan={state}
             cycle={cycle}
             report={report}
@@ -2445,24 +2036,16 @@ export function AiEvaluationWizard({
         </section>
       )}
       {step === 5 && (
-        <section key="step-5" aria-label={resultTitle} className="wizard-panel-enter space-y-4">
-          {renderApproval(progress.canSubmit && !uploadBusy, locateIssue)}
-          {!reviewLocked && reviewAction}
+        <section id="wizard-upload-5" key="step-5" aria-label={resultTitle} className="wizard-panel-enter space-y-4">
+          {!workspaceId && renderApproval(progress.canSubmit && !uploadBusy, locateIssue)}
+          {renderNotice()}
           <div className={card + " space-y-4"}>
             <EvaluationResults
               state={state}
               cycle={cycle}
               report={report}
-              submittedCount={submittedCount}
+              submittedCount={reportCount}
               published={flow.published}
-              missingCourses={reviewLocked ? [] : missingCourses}
-              busy={busy}
-              onFillCourse={(name) => {
-                setBatchSearch(name);
-                setStep3CourseFilter("all");
-                if (!namesInReview.has(name)) openCourse(name);
-                selectStep(3);
-              }}
             />
             <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
               <button type="button" className={btn} onClick={()=>onNavigate("courses",{fromStep:5})}>课程目标达成数据</button>

@@ -75,6 +75,7 @@ function metrics(row: MetricRow | undefined, price: number): UsageMetrics {
     tokens = 0,
     unmetered = 0,
     p95Ms = null,
+    avgLatencyMs = null,
   } = row ?? {};
   const calls = returned + failed;
   return {
@@ -86,6 +87,7 @@ function metrics(row: MetricRow | undefined, price: number): UsageMetrics {
     tokens,
     unmetered,
     p95Ms,
+    avgLatencyMs,
     cost: calls && calls === unmetered ? null : (tokens / 1_000_000) * price,
   };
 }

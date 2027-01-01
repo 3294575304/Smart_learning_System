@@ -1,4 +1,5 @@
 "use client";
+import { EvaluationBadge } from "./evaluation-status";
 
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -252,7 +253,9 @@ export function CourseResults<
             className={`${cell} text-right font-bold ${row.minObj === null ? "text-slate-500" : row.minObj >= plan.threshold ? "text-emerald-700" : "text-rose-700"}`}
           >
             <span className={label}>最低 OBJ 值</span>
-            {formatAttainment(row.minObj, 4, "待报送")}
+            {row.minObj == null || !Number.isFinite(row.minObj)
+              ? <EvaluationBadge status="待报送" compact />
+              : formatAttainment(row.minObj, 4)}
           </td>
         )}
       </>

@@ -346,6 +346,15 @@ export async function parseTrainingPlanWithAI(
 
   const matrix = /\.docx$/i.test(fileName) ? readGradeMatrix(buffer,fileName) : null;
   if(matrix)return matrix;
+  if (/\.pdf$/iu.test(fileName)) {
+    onProgress?.(13, "正在按 PDF 附表列位置核对指标点、课程和权重…");
+    const { readPlanPdfTable } = await import("./plan-pdf-table");
+    const table = await readPlanPdfTable(buffer, fileName);
+    if (table) {
+      onProgress?.(92, "已识别培养方案附表，正在核对各指标点权重合计…");
+      return buildTrainingPlan(aiPlanResponseSchema.parse(table), fileName, false, true);
+    }
+  }
   onProgress?.(14, `正在提取《${fileName}》文本层与页码结构…`);
   const extracted = await extractSyllabusText(buffer, fileName);
   onProgress?.(
@@ -386,7 +395,15 @@ export async function parseTrainingPlanWithAI(
   );
 
   onProgress?.(92, "正在校验全部观测点权重合计（= 1.00）并生成合规初审报告…");
-  const data = aiResult ?? fallbackExtractPlanFromPages(extracted.pages);
+  return buildTrainingPlan(aiResult ?? fallbackExtractPlanFromPages(extracted.pages), fileName, Boolean(aiResult));
+}
+
+function buildTrainingPlan(
+  data: z.infer<typeof aiPlanResponseSchema>,
+  fileName: string,
+  usedAI: boolean,
+  fromPdfTable = false,
+): ParsedTrainingPlanResult {
   const courseSet = new Set<string>();
   const anomalies: string[] = [];
   let zeroWeightPointCount = 0;
@@ -426,8 +443,9 @@ export async function parseTrainingPlanWithAI(
     : undefined;
 
   return {
-    usedAI: Boolean(aiResult),
-    source: `${fileName}（${aiResult ? "AI 结构化解析" : "文本规则提取"}，需人工核对）`,
+    ...(fromPdfTable ? { documentMode: "plan" as const } : {}),
+    usedAI,
+    source: `${fileName}（${fromPdfTable ? "PDF 附表提取" : usedAI ? "AI 结构化解析" : "文本规则提取"}，需人工核对）`,
     name: data.name,
     version: data.version,
     threshold: data.threshold,
@@ -753,7 +771,7 @@ export async function parseConsolidatedCourseReportsWithAI(
   let consecutiveFailures = 0;
   const courseHint =
     expectedCourses.length > 0
-      ? `培养方案支撑课程清单（请尽量将提取出的课程名规范匹配到此清单）：${expectedCourses.join("、")}`
+      ? `课程清单含已确认的原课名，仅供分段。保留原文课名与原始 OBJ 编号，近似课名分别提取，不改名、不合并：${expectedCourses.join("、")}`
       : "";
 
   for (let ci = 0; ci < chunks.length; ci++) {

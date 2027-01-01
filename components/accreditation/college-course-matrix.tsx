@@ -1,4 +1,6 @@
 "use client";
+import { EvaluationBadge } from "@/components/accreditation/evaluation-status";
+import { courseStatusLabel } from "@/services/accreditation/helpers";
 import { ObjectiveLink } from "./objective-detail";
 import { useState } from "react";
 import { AdminModal } from "@/components/ui/admin-modal";
@@ -97,18 +99,7 @@ export function CollegeCourseMatrix({
               <strong className="break-words text-slate-900">
                 {r.course.name}
               </strong>
-              <span
-                className={
-                  "shrink-0 " +
-                  (r.status === "退回"
-                    ? "text-rose-800"
-                    : r.status === "通过"
-                      ? "text-emerald-800"
-                      : "text-amber-800")
-                }
-              >
-                {r.status}
-              </span>
+              <EvaluationBadge status={courseStatusLabel(r.status)} className="shrink-0" compact />
             </span>
             <span className="block text-slate-600">
               {r.course.goals.length} 个 OBJ ·{" "}
@@ -135,7 +126,8 @@ export function CollegeCourseMatrix({
         size="xl"
         busy={busy}
         onClose={() => setSelected("")}
-        description={cycle.name + " · " + row?.source + " · " + row?.status}
+        description={cycle.name + " · " + row?.source}
+        badge={row && <EvaluationBadge status={courseStatusLabel(row.status)} />}
         footer={
           <div className="flex flex-wrap justify-end gap-2">
             <button

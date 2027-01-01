@@ -13,6 +13,7 @@ import { requestAdminApi } from "@/components/admin/request-api";
 import type { UsageOverview } from "@/services/super-admin/usage-overview-types";
 import type { UsageSchoolChoice } from "@/services/super-admin/usage-schools";
 import { SchoolPicker, DateFilter, recentDays } from "./filters";
+import { UsageGuide } from "./usage-guide";
 import { UsageReports } from "./reports";
 import { UsageAnalytics } from "./overview";
 import { initialTable, type Destination } from "./model";
@@ -83,16 +84,29 @@ function Analytics({
 export function UsageDashboard({
   schools,
   today,
+  initialSchool,
+  initialTab = 0,
+  region,
+  missingSchool,
 }: {
   schools: UsageSchoolChoice[];
   today: string;
+  initialSchool?: string;
+  initialTab?: number;
+  region?: string;
+  missingSchool?: boolean;
 }) {
   const [range, setRange] = useState(() => recentDays(today, 7));
-  const [where, setWhere] = useState<Destination>({ tab: 0 });
+  const [where, setWhere] = useState<Destination>({
+    tab: initialTab,
+    schoolId: initialSchool,
+  });
   const [back, setBack] = useState<Destination | null>(null);
   const [table, setTable] = useState(initialTable);
   const [stamp, setStamp] = useState(0);
   const { tab, schoolId, feature } = where;
+  const [dismissed, setDismissed] = useState(false);
+  const period = range.from + " 至 " + range.to;
   const query = new URLSearchParams({
     ...range,
     ...(schoolId ? { schoolId } : {}),
@@ -103,6 +117,7 @@ export function UsageDashboard({
     setWhere(target);
   }
   function resetSchool(id?: string) {
+    setDismissed(true);
     setBack(null);
     setTable(initialTable);
     setWhere({ tab, schoolId: id });
@@ -114,7 +129,8 @@ export function UsageDashboard({
           <div>
             <h1>各校使用与 AI 调用统计</h1>
             <p className="usage-muted">
-              {range.from} 至 {range.to} · 北京时间
+              {period} · 北京时间 ·{" "}
+              {tab === 2 ? "按报告申请时间" : "按调用记录时间"}
             </p>
           </div>
           <div className="u-tools">
@@ -137,9 +153,17 @@ export function UsageDashboard({
               <RefreshCw size={15} />
               刷新
             </button>
-            <Link href="/super-admin/showcase" className="u-btn">
+            <UsageGuide period={period} />
+            <Link
+              href={
+                region
+                  ? "/super-admin/showcase?region=" + region
+                  : "/super-admin/showcase"
+              }
+              className="u-btn"
+            >
               <MapPinned size={15} />
-              系统应用情况
+              {region ? "返回学校分布" : "系统应用情况"}
             </Link>
           </div>
         </div>
@@ -180,7 +204,18 @@ export function UsageDashboard({
           </button>
         </div>
       )}
-      {tab === 2 ? (
+      {missingSchool && !dismissed ? (
+        <div className="usage-panel" role="alert">
+          所选学校不存在，请重新选择学校或{" "}
+          <button
+            type="button"
+            className="usage-link"
+            onClick={() => resetSchool()}
+          >
+            查看全部学校
+          </button>
+        </div>
+      ) : tab === 2 ? (
         <UsageReports
           key={query}
           initialStatus={feature === "fallback" ? "fallback" : undefined}

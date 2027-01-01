@@ -18,12 +18,33 @@ export function UsageMetric({
     </div>
   );
 }
+export function MeteredCost({
+  metric,
+}: {
+  metric: { cost: number | null; unmetered: number };
+}) {
+  return (
+    <>
+      {cny(metric.cost)}
+      {metric.cost !== null && metric.unmetered > 0 && (
+        <span
+          className="u-partial"
+          aria-label={"缺少 " + metric.unmetered + " 次用量"}
+          title={"仅含已计量费用，缺少 " + metric.unmetered + " 次用量"}
+        >
+          {" "}
+          *
+        </span>
+      )}
+    </>
+  );
+}
 export const numberText = (n: number) => n.toLocaleString("zh-CN");
 export const percent = (n: number, d: number) =>
   d ? ((n / d) * 100).toFixed(2) + "%" : "—";
 export const cny = (n: number | null) =>
   n === null
-    ? "—"
+    ? "无法估算"
     : n > 0 && n < 0.01
       ? "< ¥0.01"
       : "¥" +

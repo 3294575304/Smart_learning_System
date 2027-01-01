@@ -5,7 +5,6 @@ import {
   compareSubmissions,
 } from "@/services/accreditation/review-comparison";
 import {
-  planReviewLabel,
   pendingReportLabel,
 } from "@/services/accreditation/batch-review";
 import type { ApprovalEntry } from "@/services/accreditation/approval-flow";
@@ -174,10 +173,7 @@ test("历史台账未留存时不借用今天的成绩，缺失或重复的批�
   a.after.cycles.push(a.after.cycles[0]);
   assert.equal(compareSubmissions(a, b, "26").available, false);
 });
-test("联合送审区分方案状态、受理与待发布", () => {
-  assert.equal(planReviewLabel("草稿", "院级审核"), "随报告复核");
-  assert.equal(planReviewLabel("草稿", "已退回"), "随报告补正");
-  assert.equal(planReviewLabel("待审核", "采集中"), "院级审核中");
+test("达成度报告区分受理、复核与待发布", () => {
   const cycle: Cycle = {
     id: "a",
     name: "2026级",

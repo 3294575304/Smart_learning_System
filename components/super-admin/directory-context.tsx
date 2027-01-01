@@ -5,6 +5,7 @@ import { requestAdminApi } from "@/components/admin/request-api";
 import type { WorkbenchData } from "@/services/super-admin/workbench-types";
 import type { SchoolAdminDirectoryQuery } from "@/services/super-admin/directory-schemas";
 import {
+  defaultAdminFilters,
   deriveSchools,
   workbenchPath,
   matchesSchool,
@@ -15,6 +16,7 @@ import {
   type Section,
   type Dialog,
   type Admin,
+  type AccountPosition,
 } from "./directory-model";
 
 export interface Entry {
@@ -39,12 +41,20 @@ export function useWorkbench(
     [schools],
   );
   const [all, setAll] = useState(query.view === "ADMINS");
+  const [adminFilters, setAdminFilters] = useState({
+    ...defaultAdminFilters,
+    keyword: all ? query.keyword : "",
+    page: all ? query.page : 1,
+  });
   const [target, setTarget] = useState(entry.schoolId ?? "");
   const [scope, setScope] = useState<Scope>("all");
   const [section, setSection] = useState<Section>("accounts");
   const [expanded, setExpanded] = useState(false);
   const [keyword, setKeyword] = useState(all ? "" : query.keyword);
   const [schoolPage, setSchoolPage] = useState(all ? 1 : query.page);
+  const [accountPosition, setAccountPosition] = useState<AccountPosition>({
+    page: 1,
+  });
   const [dialog, setDialog] = useState<Dialog | null>(() =>
     entry.create === "school"
       ? { kind: "school" }
@@ -67,6 +77,7 @@ export function useWorkbench(
   const selected =
     directory.items.find((s) => s.id === target) ?? directory.items[0];
   function select(id: string, reset = false, rows = schools) {
+    if (id !== selected?.id || all) setAccountPosition({ page: 1 });
     setTarget(id);
     setExpanded(false);
     setSection("accounts");
@@ -86,6 +97,7 @@ export function useWorkbench(
     }
   }
   function filter(next: Scope, text = keyword) {
+    setAccountPosition({ page: 1 });
     setScope(next);
     setKeyword(text);
     setSchoolPage(1);
@@ -157,8 +169,13 @@ export function useWorkbench(
       setBusy(false);
     }
   }
-  function focusSchool(id: string, updated: WorkbenchData | null) {
+  function focusSchool(
+    id: string,
+    updated: WorkbenchData | null,
+    createdAdminId?: string,
+  ) {
     select(id, true, updated ? deriveSchools(updated) : schools);
+    if (createdAdminId) setAccountPosition({ adminId: createdAdminId });
   }
   function secret(a: Admin, reset = false) {
     const school = lookup.get(a.schoolId ?? "");
@@ -189,7 +206,8 @@ export function useWorkbench(
   }
   return {
     data,
-    query,
+    adminFilters,
+    setAdminFilters,
     schools,
     lookup,
     all,
@@ -204,7 +222,12 @@ export function useWorkbench(
     setExpanded,
     keyword,
     directory,
-    setSchoolPage,
+    setSchoolPage(page: number) {
+      setSchoolPage(page);
+      setAccountPosition({ page: 1 });
+    },
+    accountPosition,
+    setAccountPosition,
     select,
     dialog,
     open,

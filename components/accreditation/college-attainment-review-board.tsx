@@ -1,4 +1,6 @@
 "use client";
+import { EvaluationBadge, StatusIcon } from "@/components/accreditation/evaluation-status";
+import { batchReview } from "@/services/accreditation/batch-review";
 import { ObjectiveLink } from "./objective-detail";
 import { reviewBlock, requiredCourses } from "@/services/accreditation/approval-flow";
 import { courseStatusLabel, previewMinimum } from "@/services/accreditation/helpers";
@@ -116,7 +118,7 @@ export function CollegeAttainmentReviewBoard({
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
           <div className="text-xs font-semibold text-slate-500">
-            本期最低达成度{minimum !== null && report.minimum == null && "（试算）"}
+            本期最低达成度{minimum !== null && report.minimum == null && <EvaluationBadge status="试算" className="ml-1" compact />}
           </div>
           <div
             className={
@@ -165,8 +167,8 @@ export function CollegeAttainmentReviewBoard({
           <div className="text-xs font-semibold text-slate-500">
             当前审批阶段
           </div>
-          <div className="mt-1.5 text-xl font-extrabold text-indigo-700">
-            {cycle.locked ? "已归档冻结" : (cycle.phase ?? "采集中")}
+          <div className="mt-1.5">
+            <EvaluationBadge status={batchReview(state, cycle).label} />
           </div>
           <p className="mt-0.5 text-[11px] text-slate-500">
             {reportPublished
@@ -261,14 +263,18 @@ export function CollegeAttainmentReviewBoard({
                   <button
                     key={key}
                     type="button"
+                    aria-pressed={courseFilter === key}
                     onClick={() => setCourseFilter(key)}
                     className={
-                      "rounded-full px-3 py-1 text-xs font-semibold transition " +
+                      "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition " +
                       (courseFilter === key
                         ? "bg-sky-700 text-white shadow-xs"
                         : "bg-slate-100 text-slate-600 hover:bg-slate-200")
                     }
                   >
+                    {key !== "all" && (
+                      <StatusIcon status={courseStatusLabel(key)} selected={courseFilter === key} />
+                    )}
                     {key === "all"
                       ? `全部 (${courseRows.length})`
                       : `${courseStatusLabel(key)} (${courseRows.filter((r) => r.status === key).length})`}
@@ -296,44 +302,26 @@ export function CollegeAttainmentReviewBoard({
                       {r.course.name}
                     </td>
                     <td className="px-3 py-2.5">
-                      <span
-                        className={
-                          "rounded-full px-2 py-0.5 text-[10.5px] font-semibold " +
-                          (r.isPlatform
-                            ? "bg-sky-50 text-sky-800"
-                            : "bg-slate-100 text-slate-600")
-                        }
-                      >
-                        {!cycle.submitted[r.course.name]?"待报送":r.isPlatform ? "平台正式成绩直连" : "报告 / 手工录入"}
-                      </span>
+                      {cycle.submitted[r.course.name] ? (
+                        <span className="rounded-md bg-slate-100 px-2 py-1 text-[11px] text-slate-600">
+                          {r.isPlatform ? "平台正式成绩直连" : "报告 / 手工录入"}
+                        </span>
+                      ) : "—"}
                     </td>
                     <td className="px-3 py-2.5 text-slate-600 tabular-nums">
                       {cycle.submitted[r.course.name]&&r.course.goals.length ? <div className="flex flex-wrap gap-2">
                         {r.course.goals.map(g=><ObjectiveLink key={g.id} course={r.course.name} goal={g.id}>{g.id} · {cycle.scores[r.course.name]?.[g.id]?.toFixed(4)??"待出分"}</ObjectiveLink>)}
-                      </div> : "待报送"}
+                      </div> : "—"}
                     </td>
                     <td className="px-3 py-2.5">
-                      <span
-                        className={
-                          "rounded-full px-2 py-0.5 text-[11px] font-bold " +
-                          (r.status === "通过"
-                            ? "bg-emerald-50 text-emerald-700"
-                            : r.status === "待复核"
-                              ? "bg-amber-50 text-amber-800"
-                              : r.status === "退回"
-                                ? "bg-rose-50 text-rose-700"
-                                : "bg-slate-100 text-slate-600")
-                        }
-                      >
-                        {courseStatusLabel(r.status)}
-                      </span>
+                      <EvaluationBadge status={courseStatusLabel(r.status)} />
                     </td>
                     <td className="px-3 py-2.5 text-right">
                         <span
                           className={
                             "text-[11px] " +
                             (r.status === "待复核"
-                              ? "font-semibold text-amber-700"
+                              ? "font-semibold text-indigo-800"
                               : "text-slate-400")
                           }
                           title={
@@ -342,11 +330,9 @@ export function CollegeAttainmentReviewBoard({
                               : undefined
                           }
                         >
-                          {r.status === "通过"
-                            ? "已通过"
-                            : r.status === "待复核"
-                              ? reviewBlock(r.course,cycle,currentUserId,sourceProblems) || "随达成度报告统一审核"
-                              : "—"}
+                          {r.status === "待复核"
+                            ? reviewBlock(r.course,cycle,currentUserId,sourceProblems) || "随达成度报告统一审核"
+                            : "—"}
                         </span>
                     </td>
                   </tr>

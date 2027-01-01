@@ -18,6 +18,24 @@ const row =
 const cell = "min-w-0 wrap-anywhere @md:px-2 @md:py-2.5";
 const mobileLabel = "mr-1 text-slate-500 @md:hidden";
 function CourseEvidence({ point }: { point: Point }) {
+  // 未报送会同时触发多个底层计算错误，明细中按课程标注一次即可。
+  const pending = new Set(
+    point.details
+      .filter((d) => d.errors?.includes("教师尚未提交"))
+      .map((d) => d.course),
+  );
+  const issues = point.issues.filter(
+    (text) =>
+      !point.details.some(
+        (d) =>
+          pending.has(d.course) &&
+          text.startsWith(d.course + "：") &&
+          d.errors.every(
+            (error) =>
+              error === "教师尚未提交" || error === "课程目标达成度缺失",
+          ),
+      ),
+  );
   return (
     <div className="space-y-2.5 pb-3 text-xs">
       {point.description && (
@@ -56,7 +74,9 @@ function CourseEvidence({ point }: { point: Point }) {
                   </span>
                   <span className={cell}>
                     <span className={mobileLabel}>目标达成度</span>
-                    {formatAttainment(d.value)}
+                    {pending.has(d.course)
+                      ? "待报送"
+                      : formatAttainment(d.value)}
                   </span>
                   <span className={cell}>
                     <span className={mobileLabel}>支撑权重</span>
@@ -88,9 +108,7 @@ function CourseEvidence({ point }: { point: Point }) {
             )}
         </>
       )}
-      {!!point.issues.length && (
-        <p className="text-amber-800">{point.issues.join("；")}</p>
-      )}
+      {!!issues.length && <p className="text-amber-800">{issues.join("；")}</p>}
     </div>
   );
 }

@@ -1,7 +1,5 @@
 // Read-only aggregate audit. No student identifiers in output.
-const { PrismaClient } = require("@prisma/client");
-const db = new PrismaClient();
-async function audit() {
+async function audit(db) {
   const rows = await db.personalizedRecommendation.findMany({
     select: {
       studentId: true,
@@ -77,4 +75,15 @@ async function audit() {
   if (wrongWithoutCourse || missing || mismatches || favoritesWithoutCourse)
     process.exitCode = 1;
 }
-audit().finally(() => db.$disconnect());
+
+async function main() {
+  const { PrismaClient } = await import("@prisma/client");
+  const db = new PrismaClient();
+  try {
+    await audit(db);
+  } finally {
+    await db.$disconnect();
+  }
+}
+
+void main();

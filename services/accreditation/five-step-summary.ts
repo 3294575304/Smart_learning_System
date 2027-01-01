@@ -1,3 +1,4 @@
+import { courseMaterials } from "./course-scope";
 import { preparation } from "./approval-flow";
 import { inspectMappings } from "./goal-matching";
 import { resolveCyclePlan } from "./helpers";
@@ -16,32 +17,13 @@ export function getFiveStepSummary(state: State, cycle: Cycle) {
       pointId: point.id,
       course: support.course,
     }));
-  const totalCourses = plan.courses.length;
+  const materials = courseMaterials(plan,cycle);
+  const {totalCourses, reportCount} = materials;
   const [planUploaded, syllabusReady] = preparation(
     { ...state, ...plan },
     cycle,
     invalidMappings.length,
   );
-  const missingSyllabusCourses: string[] = [],
-    missingReportCourses: string[] = [],
-    invalidReportCourses: string[] = [];
-  for (const { name, syllabusTargets, goals } of plan.courses) {
-    if (!syllabusTargets?.length) missingSyllabusCourses.push(name);
-    if (!cycle.submitted[name]) missingReportCourses.push(name);
-    else if (
-      !goals.length ||
-      goals.some(({ id }) => {
-        const value = cycle.scores[name]?.[id];
-        return (
-          typeof value !== "number" ||
-          !Number.isFinite(value) ||
-          value < 0 ||
-          value > 1
-        );
-      })
-    )
-      invalidReportCourses.push(name);
-  }
   const planReady =
     planUploaded &&
     plan.requirements.length > 0 &&
@@ -52,10 +34,7 @@ export function getFiveStepSummary(state: State, cycle: Cycle) {
         Math.abs(p.supports.reduce((n, s) => n + s.weight, 0) - 1) <= 1e-6 &&
         p.supports.every((s) => s.level !== "待核对"),
     );
-  const reportsReady =
-    totalCourses > 0 &&
-    !missingReportCourses.length &&
-    !invalidReportCourses.length;
+  const reportsReady = totalCourses > 0 && reportCount === totalCourses;
   const checksReady =
     planReady &&
     syllabusReady &&
@@ -80,9 +59,11 @@ export function getFiveStepSummary(state: State, cycle: Cycle) {
                 : cycle.attainment.confirmed.length === plan.requirements.length
                   ? "待发布"
                   : "复核中"
-              : cycle.attainment?.withdrawn
-                ? "已撤回"
-                : "待送审";
+              : cycle.attainment?.revocationReason
+                ? "已撤销发布"
+                : cycle.attainment?.withdrawn
+                  ? "已撤回"
+                  : "待送审";
   return {
     planUploaded,
     planReady,
@@ -91,16 +72,10 @@ export function getFiveStepSummary(state: State, cycle: Cycle) {
     checksReady,
     reportPublished,
     reviewStage,
-    totalCourses,
-    syllabusCount: totalCourses - missingSyllabusCourses.length,
-    reportCount:
-      totalCourses - missingReportCourses.length - invalidReportCourses.length,
+    ...materials,
     validMappingCount: mappings.length - invalidMappings.length,
     supportCount: mappings.length,
     invalidMappings,
-    invalidReportCourses,
-    missingReportCourses,
-    missingSyllabusCourses,
   };
 }
 

@@ -14,6 +14,7 @@ import { Intro, Records } from "./directory-shared";
 import type { Dialog } from "./directory-model";
 import { AccountDialog } from "./account-dialogs";
 import { SchoolDialog } from "./school-dialogs";
+import { Journey } from "./school-overview";
 import { AdminForm, SchoolForm } from "./provisioning-forms";
 
 import { Modal, Cancel } from "./modal";
@@ -228,6 +229,13 @@ export function DirectoryDialogs({ dialog: d }: { dialog: Dialog }) {
       return <MemberDialog dialog={d} />;
     case "secret":
       return <SecretDialog dialog={d} />;
+    case "journey":
+      return (
+        <Modal title="管理员状态与交接">
+          <Intro school={d.school} />
+          <Journey school={d.school} />
+        </Modal>
+      );
     case "completed": {
       const school = lookup.get(d.schoolId),
         next = todo.find((s) => s.id !== d.schoolId);

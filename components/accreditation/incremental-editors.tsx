@@ -12,7 +12,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import type { Cycle, Plan } from "@/services/accreditation/schemas";
+import { reportObjectivesSchema, type Cycle, type Plan } from "@/services/accreditation/schemas";
 
 const field =
   "min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100";
@@ -349,6 +349,8 @@ export function CourseReportObjPanel({
   disabled,
   busy,
   compact = false,
+  staging = false,
+  initialObjectives,
   onSaveCourseObj,
 }: {
   course: Plan["courses"][number];
@@ -357,6 +359,8 @@ export function CourseReportObjPanel({
   disabled: boolean;
   busy: boolean;
   compact?: boolean;
+  staging?: boolean;
+  initialObjectives?: ObjRow[];
   onSaveCourseObj: (
     courseName: string,
     objectives: ObjRow[],
@@ -367,8 +371,10 @@ export function CourseReportObjPanel({
     .filter((p) => p.supports.some((s) => s.course === course.name))
     .map((p) => p.id);
 
-  const fixedGoals = compact && course.goals.length > 0;
+  const targets = initialObjectives?.length ? initialObjectives : course.goals;
+  const fixedGoals = compact && targets.length > 0;
   const initialRows = (): ObjRow[] => {
+    if (initialObjectives?.length) return initialObjectives;
     const existingGoals = course.goals.length
       ? course.goals
       : [{ id: "OBJ-1", name: "课程目标 1" }];
@@ -419,8 +425,8 @@ export function CourseReportObjPanel({
       const incoming = payload.data.objectives;
       if (
         fixedGoals &&
-        (incoming.length !== course.goals.length ||
-          !course.goals.every((g) => incoming.some((o) => o.id === g.id)))
+        (incoming.length !== targets.length ||
+          !targets.every((g) => incoming.some((o) => o.id === g.id)))
       ) {
         throw new Error(
           "报告目标编号与已录入课程不一致，请在第三步主上传区重新上传并核对大纲。",
@@ -428,7 +434,7 @@ export function CourseReportObjPanel({
       }
       setRows(
         fixedGoals
-          ? course.goals.map((g) => ({
+          ? targets.map((g) => ({
               ...incoming.find((o) => o.id === g.id)!,
               name: g.name,
             }))
@@ -437,7 +443,11 @@ export function CourseReportObjPanel({
       setReason(
         `${payload.data.usedAI ? "AI解析" : "规则提取"}《${file.name}》并核对 OBJ 达成度`,
       );
-      setParseInfo(payload.data.summary);
+      setParseInfo(
+        compact
+          ? `已提取 ${incoming.length} 个 OBJ 达成值，请核对。`
+          : payload.data.summary,
+      );
     } catch (e) {
       setParseError(e instanceof Error ? e.message : "解析失败，请重试");
     } finally {
@@ -445,6 +455,16 @@ export function CourseReportObjPanel({
       event.target.value = "";
     }
   }
+
+  const invalidGoals =
+    !fixedGoals &&
+    (new Set(rows.map((row) => row.id)).size !== rows.length ||
+      !reportObjectivesSchema.safeParse(
+        rows.map((row) => ({ ...row, score: 0 })),
+      ).success);
+  const invalidScore = rows.some(
+    (row) => Number.isFinite(row.score) && (row.score < 0 || row.score > 1),
+  );
 
   return (
     <section className="rounded-xl border border-sky-200/90 bg-sky-50/35 p-5 shadow-sm">
@@ -456,12 +476,14 @@ export function CourseReportObjPanel({
                 {course.name} · 课程教学质量报告 AI 提取与单课增量保存
               </h3>
             )}
-            <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-semibold text-sky-800">
-              关联观测点：{affectedPoints.join("、") || "暂无"}
-            </span>
+            {!compact && (
+              <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-semibold text-sky-800">
+                关联观测点：{affectedPoints.join("、") || "暂无"}
+              </span>
+            )}
           </div>
           <p className="mt-1 text-xs text-slate-500">
-            可直接填写 0 到 1 之间的达成度，或上传单课报告提取分值。
+            可填写 0 到 1 之间的 OBJ 达成值，或从单课报告提取。
           </p>
         </div>
         <label
@@ -510,8 +532,10 @@ export function CourseReportObjPanel({
           <thead className="bg-slate-50 text-slate-500">
             <tr>
               <th className="px-3 py-2 font-semibold">OBJ 编号</th>
-              <th className="px-3 py-2 font-semibold">课程目标名称</th>
-              <th className="px-3 py-2 font-semibold">达成度分值 A (0~1)</th>
+              {!fixedGoals && (
+                <th className="px-3 py-2 font-semibold">课程目标名称</th>
+              )}
+              <th className="px-3 py-2 font-semibold">OBJ 达成值</th>
               {!fixedGoals && (
                 <th className="px-3 py-2 text-right font-semibold">操作</th>
               )}
@@ -521,51 +545,62 @@ export function CourseReportObjPanel({
             {rows.map((row, idx) => (
               <tr key={idx}>
                 <td className="px-3 py-2">
-                  <input
-                    className={field + " w-24 font-mono"}
-                    readOnly={fixedGoals}
-                    value={row.id}
-                    onChange={(e) =>
-                      setRows((prev) =>
-                        prev.map((r, i) =>
-                          i === idx ? { ...r, id: e.target.value } : r,
-                        ),
-                      )
-                    }
-                  />
-                  <ObjectiveLink
-                    course={course.name}
-                    goal={row.id}
-                    className="mt-1 block text-xs"
-                    draft={
-                      Number.isFinite(row.score) &&
-                      row.score !== cycle.scores[course.name]?.[row.id]
-                        ? { name: row.name, score: row.score }
-                        : undefined
-                    }
-                  >
-                    查看计算过程 ›
-                  </ObjectiveLink>
+                  {fixedGoals ? (
+                    <strong>{row.id}</strong>
+                  ) : (
+                    <input
+                      className={field + " w-24 font-mono"}
+                      aria-label={`目标 ${idx + 1} 编号`}
+                      value={row.id}
+                      onChange={(e) =>
+                        setRows((prev) =>
+                          prev.map((r, i) =>
+                            i === idx ? { ...r, id: e.target.value } : r,
+                          ),
+                        )
+                      }
+                    />
+                  )}
+                  {!compact && (
+                    <ObjectiveLink
+                      course={course.name}
+                      goal={row.id}
+                      className="mt-1 block text-xs"
+                      draft={
+                        Number.isFinite(row.score) &&
+                        row.score !== cycle.scores[course.name]?.[row.id]
+                          ? { name: row.name, score: row.score }
+                          : undefined
+                      }
+                    >
+                      查看计算过程 ›
+                    </ObjectiveLink>
+                  )}
                 </td>
-                <td className="px-3 py-2">
-                  <input
-                    className={field + " w-full min-w-40"}
-                    readOnly={fixedGoals}
-                    value={row.name}
-                    onChange={(e) =>
-                      setRows((prev) =>
-                        prev.map((r, i) =>
-                          i === idx ? { ...r, name: e.target.value } : r,
-                        ),
-                      )
-                    }
-                  />
-                </td>
-                <td className="px-3 py-2">
+                {!fixedGoals && (
+                  <td className="px-3 py-2">
+                    <input
+                      className={field + " w-full min-w-40"}
+                      aria-label={row.id + " 名称"}
+                      value={row.name}
+                      onChange={(e) =>
+                        setRows((prev) =>
+                          prev.map((r, i) =>
+                            i === idx ? { ...r, name: e.target.value } : r,
+                          ),
+                        )
+                      }
+                    />
+                  </td>
+                )}
+                <td
+                  className="px-3 py-2"
+                  id={compact ? "course-score-" + row.id : undefined}
+                >
                   <input
                     type="number"
                     step="0.0001"
-                    aria-label={row.id + " 达成度"}
+                    aria-label={row.id + " 达成值"}
                     disabled={disabled || parsing || busy}
                     min="0"
                     max="1"
@@ -609,12 +644,20 @@ export function CourseReportObjPanel({
         </table>
       </div>
 
+      {(invalidGoals || invalidScore) && (
+        <p role="alert" className="mt-2 text-xs text-rose-700">
+          {invalidGoals
+            ? "请填写有效且不重复的 OBJ 编号及目标名称。"
+            : "达成值应在 0 到 1 之间。"}
+        </p>
+      )}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs">
         {!fixedGoals && (
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               className={btn}
+              disabled={rows.length >= 30 || disabled || busy || parsing}
               onClick={() =>
                 setRows((prev) => [
                   ...prev,
@@ -632,20 +675,23 @@ export function CourseReportObjPanel({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="text"
-            className={field + " w-64"}
-            placeholder="填写报送/修订依据"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {!staging && (
+            <input
+              type="text"
+              className={field + " w-64"}
+              placeholder="填写报送/修订依据"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          )}
           <button
             type="button"
             disabled={
               disabled ||
               busy ||
               parsing ||
+              invalidGoals ||
               rows.some(
                 (r) => !Number.isFinite(r.score) || r.score < 0 || r.score > 1,
               ) ||
@@ -657,7 +703,11 @@ export function CourseReportObjPanel({
             }
           >
             <CheckCircle2 className="size-3.5" />
-            {compact ? "保存并重新计算" : "单独保存本课程并增量重算"}
+            {staging
+              ? "确认更改"
+              : compact
+                ? "保存并重新计算"
+                : "单独保存本课程并增量重算"}
           </button>
         </div>
       </div>

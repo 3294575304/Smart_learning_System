@@ -6,6 +6,7 @@ import React, { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { TeacherBackLink } from "@/components/dashboard/teacher-back-link";
+import { managementIdentity } from "@/components/notifications/navigation";
 import {
   COURSE_SUBPAGE_LABELS,
   resolveTeacherReturnOrigin,
@@ -217,6 +218,30 @@ function resolveHrefTargets(
 ): string[] {
   if (
     ts.isPropertyAccessExpression(expression) &&
+    expression.name.text === "home" &&
+    ts.isIdentifier(expression.expression)
+  ) {
+    const initializer = findVariableInitializer(
+      tree,
+      expression.expression.text,
+    );
+    const identity =
+      initializer && ts.isConditionalExpression(initializer)
+        ? initializer.whenTrue
+        : initializer;
+    if (
+      identity &&
+      ts.isCallExpression(identity) &&
+      identity.expression.getText(tree) === "managementIdentity"
+    ) {
+      return [
+        managementIdentity("major").home,
+        managementIdentity("college").home,
+      ];
+    }
+  }
+  if (
+    ts.isPropertyAccessExpression(expression) &&
     expression.name.text === "href" &&
     ts.isIdentifier(expression.expression)
   ) {
@@ -337,6 +362,18 @@ test("teacher return links work as real anchors without JavaScript and expose a 
   assert.match(html, /返回课程/);
   assert.match(html, /min-h-11/);
   assert.match(html, /focus-visible:/);
+});
+
+test("院级与专业管理员的设置页返回各自总览并保留当前评价批次", () => {
+  const batch = "?workspaceId=ws1&cycleId=cycle1";
+  for (const scope of ["major", "college"] as const) {
+    const identity = managementIdentity(scope, batch);
+    assert.equal(identity.home, "/teacher/accreditation/home" + batch);
+    assert.equal(
+      identity.homeLabel,
+      scope === "college" ? "院级评价驾驶舱" : "专业总览",
+    );
+  }
 });
 
 test("every unified teacher return target resolves to an existing teacher page", () => {

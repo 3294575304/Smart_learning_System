@@ -32,7 +32,7 @@ function Identity({ admin: a, school: s }: { admin: Admin; school?: School }) {
 }
 
 function Transfer({ admin: a, school: s }: { admin: Admin; school: School }) {
-  const { open, mutate, focusSchool, refresh, close } = useDirectory();
+  const { open, mutate, focusSchool, refresh, close, all } = useDirectory();
   const incoming = s.enabled.find((v) => v.handoverFromId === a.id);
   const candidates = s.ready.filter(
     (v) =>
@@ -101,7 +101,7 @@ function Transfer({ admin: a, school: s }: { admin: Admin; school: School }) {
                 "PATCH",
                 { action: "handover", replacementId: chosen.id },
                 (_, fresh) => {
-                  focusSchool(s.id, fresh);
+                  if (!all) focusSchool(s.id, fresh);
                   open({
                     kind: "completed",
                     schoolId: s.id,

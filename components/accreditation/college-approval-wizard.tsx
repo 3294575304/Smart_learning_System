@@ -1,4 +1,5 @@
 "use client";
+import { EvaluationBadge } from "@/components/accreditation/evaluation-status";
 import { useState } from "react";
 import { adminConfirm, adminPrompt } from "@/components/ui/admin-dialog";
 import {
@@ -6,9 +7,10 @@ import {
   approvalFlow,
   reviewBlock,
 } from "@/services/accreditation/approval-flow";
-import { archivePaused } from "@/services/accreditation/attainment-review";
+import { archivePaused, canUnpublish } from "@/services/accreditation/attainment-review";
 import type { Cycle, State } from "@/services/accreditation/schemas";
 import type { Report } from "@/services/accreditation/calculation.mjs";
+import { OptionalMaterials } from "./optional-materials";
 import { getFiveStepSummary } from "@/services/accreditation/five-step-summary";
 import { reviewSteps, stepLabels } from "./college-five-overview";
 import {
@@ -144,15 +146,7 @@ export function CollegeApprovalWizard({
   function sendBack(pointId?: string) {
     setDraft([
       {
-        step: pointId
-          ? 4
-          : step === 1
-            ? 1
-            : step === 3
-              ? 3
-              : step === 4
-                ? 4
-                : 2,
+        step: pointId || step === 4 || step === 1 ? 4 : step === 3 ? 3 : 2,
         pointId,
         reason: "",
       },
@@ -186,6 +180,22 @@ export function CollegeApprovalWizard({
       return;
     if (await save("confirm", reason, { requirements: ids }))
       setSelected(undefined);
+  }
+  async function unpublish() {
+    const reason = await adminPrompt({
+      title: "撤销本次发布？",
+      message: identity + "。撤销后，本届结果恢复为草稿，原成绩和历次审核记录保留。专业管理员可重新上传培养方案和教学大纲，修改后需重新送审。",
+      label: "撤销原因（选填）",
+      placeholder: "说明需要专业管理员修改的内容",
+      inputType: "textarea",
+      required: false,
+      confirmLabel: "确认撤销发布",
+    });
+    if (reason === null) return;
+    if (await save("unpublish", reason.trim() || "学院撤销发布，交由专业修改后重新送审")) {
+      setSelected(undefined);
+      setDraft(undefined);
+    }
   }
   async function finalize(archive: boolean) {
     if (
@@ -224,9 +234,9 @@ export function CollegeApprovalWizard({
     <section className="min-w-0 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 text-xs text-slate-600 shadow-xs sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-bold text-slate-900">{identity}</h2>
-          <p className="mt-1">
-            {flow.stage} · {rows.length} 项毕业要求 · {report.points.length}{" "}
+          <h2 className={readOnly ? "text-base font-bold text-slate-900" : "sr-only"}>{identity}</h2>
+          <p className={readOnly ? "mt-1" : "text-sm font-medium text-slate-800"}>
+            {rows.length} 项毕业要求 · {report.points.length}{" "}
             个指标点 · {flow.required.length} 门支撑课程 · 阈值{" "}
             {state.threshold}
           </p>
@@ -268,8 +278,9 @@ export function CollegeApprovalWizard({
           )}
         </div>
       </div>
+      <OptionalMaterials items={summary.optionalMaterials} />
       <div
-        aria-label="五步审核"
+        aria-label="达成度报告及支撑材料"
         className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5"
       >
         {cards.map((card, i) => (
@@ -285,8 +296,9 @@ export function CollegeApprovalWizard({
                 : "border-slate-200 hover:bg-slate-50")
             }
           >
-            <b>
+            <b className="flex flex-wrap items-center gap-1">
               0{i + 1} {stepLabels[i]}
+              {i === 0 && !readOnly && <EvaluationBadge status="只读" compact />}
             </b>
             <span
               className={
@@ -294,7 +306,9 @@ export function CollegeApprovalWizard({
                 (card.ok ? "text-emerald-700" : "text-slate-600")
               }
             >
-              {card.label}
+              {i === 4 || card.label === "待上传"
+                ? <EvaluationBadge status={card.label} />
+                : card.label}
             </span>
           </button>
         ))}
@@ -303,13 +317,13 @@ export function CollegeApprovalWizard({
         className={
           "flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 " +
           (flow.reportReturned
-            ? "border-amber-200 bg-amber-50 text-amber-900"
+            ? "border-rose-200 bg-rose-50 text-rose-900"
             : "border-sky-100 bg-sky-50 text-sky-900")
         }
       >
-        <strong>
+        <strong className="min-w-0 break-words">
           {readOnly
-            ? "校级只读核查 · " + flow.stage
+            ? <><EvaluationBadge status="只读">校级只读核查</EvaluationBadge>{" "}{flow.reportReturned ? "退回意见 · " + (cycle.reportReturnReason || "请查看审核记录") : "可查看各步骤材料及审核记录，审核和发布由学院办理。"}</>
             : flow.submitted && !reviewer
               ? "本人提交的结果须由其他院级管理员复核"
               : flow.submitted
@@ -326,27 +340,21 @@ export function CollegeApprovalWizard({
                     "　" +
                     (cycle.reportReturnReason || "请查看审核记录")
                   : flow.published || flow.historical
-                    ? flow.stage
-                    : state.approval?.status === "待审核"
-                      ? "培养方案已送审，达成度报告尚未提交"
+                    ? <EvaluationBadge status={flow.stage} />
+                    : review?.revocationReason
+                      ? "已撤销发布，等待专业修改后重新送审"
+                    : cycle.attainment?.withdrawn
+                      ? "专业已撤回送审，等待重新提交"
                       : "等待专业提交达成度报告"}
         </strong>
         <div className="flex flex-wrap gap-2">
-          {!readOnly && !cycle.phase && state.approval?.status === "待审核" && (
-            <button
-              className={button}
-              onClick={() => onNavigate("plan", { view: "detail" })}
-            >
-              审核培养方案
-            </button>
-          )}
           {reviewer && (
             <button
               disabled={busy}
               className={danger}
               onClick={() => void sendBack()}
             >
-              退回补正
+              退回达成度报告
             </button>
           )}
           {reviewer && !reviewing && (
@@ -382,6 +390,11 @@ export function CollegeApprovalWizard({
               审核通过并发布
             </button>
           )}
+          {!readOnly && canUnpublish(cycle) && currentUserId !== cycle.submittedBy && (
+            <button type="button" className={danger} disabled={busy} onClick={() => void unpublish()}>
+              撤销发布
+            </button>
+          )}
           {!readOnly &&
             cycle.phase === "已发布" &&
             !cycle.locked &&
@@ -397,7 +410,7 @@ export function CollegeApprovalWizard({
         </div>
       </div>
       {flow.reportReturned && review?.returnIssues?.length ? (
-        <ol className="space-y-2 rounded-xl bg-amber-50 p-3 text-amber-950">
+        <ol className="space-y-2 rounded-xl bg-rose-50 p-3 text-rose-950">
           {review.returnIssues.map((i, j) => (
             <li key={j} className="break-words">
               {j + 1}. {locationLabel(i)} · {i.reason}
@@ -470,7 +483,7 @@ export function CollegeApprovalWizard({
       )}
       {flow.submitted && flow.issues.length > 0 && (
         <p className="text-amber-800">
-          {flow.issues.join("、")}，请退回专业补正。
+          {flow.issues.join("、")}{readOnly ? "，需由学院和专业核对。" : "，请退回专业补正。"}
         </p>
       )}
       {step < 4 ? (
@@ -515,23 +528,13 @@ export function CollegeApprovalWizard({
                     <span className="shrink-0 text-right tabular-nums">
                       {r.value?.toFixed(4) ?? "—"}
                       <br />
-                      <span
-                        className={
-                          confirmed(r.id)
-                            ? "text-emerald-700"
-                            : r.value != null && r.value < state.threshold
-                              ? "text-amber-700"
-                              : "text-slate-500"
-                        }
-                      >
-                        {confirmed(r.id)
-                          ? "已确认"
-                          : r.value != null && r.value < state.threshold
-                            ? "未达标"
-                            : flow.submitted
-                              ? "待审核"
-                              : "试算"}
-                      </span>
+                      {confirmed(r.id) ? (
+                        <EvaluationBadge status="已确认" compact />
+                      ) : r.value != null && r.value < state.threshold ? (
+                        <span className="text-amber-700">未达标</span>
+                      ) : (
+                        <EvaluationBadge status={flow.submitted ? "待审核" : "试算"} compact />
+                      )}
                     </span>
                   </button>
                 ))}

@@ -1,4 +1,5 @@
 import "server-only";
+import { beijingDay, getUsageRange, recentDays } from "./usage-range";
 
 import { Prisma, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -7,7 +8,7 @@ import { summarizePlatformUsers } from "@/services/super-admin/metrics";
 
 export async function getSuperAdminOverview(now = new Date()) {
   await requireAuthenticatedUser([Role.SUPER_ADMIN]);
-  const since = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const { start: since } = getUsageRange(recentDays(beijingDay(now), 7));
   const userGroupsQuery = prisma.user.groupBy({
     where: { deletedAt: null },
     by: ["role", "status"],
@@ -18,6 +19,7 @@ export async function getSuperAdminOverview(now = new Date()) {
   const snapshot = await prisma.$transaction(
     [
       prisma.school.count(),
+      prisma.school.count({ where: { pausedAt: { not: null } } }),
       prisma.school.count({
         where: { admins: { some: { role: Role.ADMIN, deletedAt: null } } },
       }),
@@ -38,6 +40,7 @@ export async function getSuperAdminOverview(now = new Date()) {
   );
   const [
     schoolTotal,
+    paused,
     schoolsInUse,
     userGroups,
     newUsersLast7Days,
@@ -50,7 +53,7 @@ export async function getSuperAdminOverview(now = new Date()) {
   ] = snapshot;
   return {
     generatedAt: now.toISOString(),
-    schools: { total: schoolTotal, inUse: schoolsInUse },
+    schools: { total: schoolTotal, inUse: schoolsInUse, paused },
     users: {
       ...summarizePlatformUsers(userGroups),
       newLast7Days: newUsersLast7Days,

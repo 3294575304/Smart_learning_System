@@ -13,6 +13,15 @@ export const usageRangeSchema = z
   .strict();
 export type UsageRange = z.output<typeof usageRangeSchema>;
 
+/** 北京时间，含结束当天；跨月、跨年都按完整自然日。 */
+export function recentDays(today: string, count: number) {
+  return {
+    from: new Date(Date.parse(today) - (count - 1) * day)
+      .toISOString()
+      .slice(0, 10),
+    to: today,
+  };
+}
 export function getUsageRange({ from, to }: UsageRange) {
   const start = new Date(from + "T00:00:00+08:00");
   const end = new Date(Date.parse(to + "T00:00:00+08:00") + day);

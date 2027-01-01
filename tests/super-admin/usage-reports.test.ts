@@ -267,6 +267,11 @@ test("授权、跨校同名、来源、按申请时间筛选、版本与正文�
   assert("items" in courses && courses.items[0].id === course.id);
   assert.equal((await run({ options: "course", q: "%" })).total, 0);
   const { totals, schools } = await getUsageOverview(admin.id, input);
+  const brief = await getUsageOverview(admin.id, input, { skipTrends: true });
+  assert.equal(brief.totals.calls, totals.calls);
+  assert.deepEqual(brief.schools, schools);
+  assert.equal(totals.avgLatencyMs, 15);
+  assert.equal(totals.rejected, 1);
   assert.equal(totals.calls, 2);
   assert.equal(totals.rejected, 1);
   assert.equal(totals.unmetered, 1);

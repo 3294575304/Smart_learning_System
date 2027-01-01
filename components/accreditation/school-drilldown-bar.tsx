@@ -1,4 +1,5 @@
 "use client";
+import { EvaluationBadge } from "@/components/accreditation/evaluation-status";
 
 import Link from "next/link";
 import {
@@ -85,9 +86,14 @@ export function SchoolDrilldownBar({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <strong>
-              {emergencyActive
-                ? "校级应急干预模式已开启（服务端 30 分钟时效窗口）"
-                : "校级只读穿透核查视角（服务端强制保护，禁止直接修改专业数据）"}
+              {emergencyActive ? (
+                "校级应急干预模式已开启（服务端 30 分钟时效窗口）"
+              ) : (
+                <>
+                  <EvaluationBadge status="只读">校级只读</EvaluationBadge>{" "}
+                  仅查看本专业的评价数据
+                </>
+              )}
             </strong>
             {emergencyActive && (
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-200/80 px-2 py-0.5 text-[10.5px] font-bold text-amber-950 tabular-nums">
@@ -99,7 +105,7 @@ export function SchoolDrilldownBar({
           <p className="mt-0.5 text-[11.5px] opacity-90">
             {emergencyActive
               ? `本次应急依据：${grant?.reason} · 窗口内所有写操作将自动打标 [校级应急干预] 并记入全校审计日志。`
-              : "学院建制、分级授权与全校异常督办已统一归口校级治理中心；如需应急接管修订，须填写应急依据并在服务端开启限时窗口。"}
+              : "如需应急修改，请填写依据。授权限时 30 分钟，操作将记入审计日志。"}
           </p>
         </div>
       </div>

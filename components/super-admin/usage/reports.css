@@ -212,64 +212,10 @@
   background: #fff1f2;
   color: #be123c;
 }
-.ur-funnel,
-.ur-facts {
-  display: grid;
-  gap: 12px;
-  margin-top: 16px;
-  font-size: 13px;
-}
-.ur-funnel > div {
-  display: grid;
-  align-items: center;
-  gap: 12px;
-  grid-template-columns: auto 1fr 72px;
-}
-.ur-funnel > div > div {
-  height: 10px;
-  background: var(--u-soft);
-  border-radius: 5px;
-}
-.ur-funnel i {
-  display: block;
-  height: 100%;
-  background: var(--u-blue);
-  border-radius: 5px;
-}
-.ur-funnel > div:nth-child(n + 3) i {
-  background: #078675;
-}
-.ur-funnel strong {
-  text-align: right;
-}
-.ur-facts .ur-row {
-  padding: 8px 12px;
-  background: var(--u-soft);
-  border-radius: 8px;
-}
-.ur-facts span {
-  color: var(--u-muted);
-  font-size: 12px;
-}
-.ur-facts strong {
-  margin-left: auto;
-  color: var(--u-blue);
-}
 .ur-message {
   padding: 36px 10px;
   text-align: center;
   color: var(--u-muted);
-}
-.ur-notes summary {
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.ur-notes p {
-  font-size: 13px;
-  color: var(--u-muted);
-  margin: 8px 0 0;
-  line-height: 1.6;
 }
 @container (max-width:700px) {
   .ur-fields {
@@ -304,9 +250,6 @@
   .ur-fields input,
   .ur-fields select {
     font-size: 16px;
-  }
-  .ur-funnel > div {
-    gap: 6px;
   }
   .ur-toolbar .ur-row > button {
     margin-left: 0;

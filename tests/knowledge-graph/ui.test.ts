@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { TaskProgressStrip } from "@/components/ui/task-progress-strip";
+
+Object.assign(globalThis, { React });
+
 test("教师图谱页面包含来源过期、进度、审核、发布、筛选与离页保护", async () => {
   const [source, questionPanel] = await Promise.all([
     readFile(
@@ -20,7 +26,6 @@ test("教师图谱页面包含来源过期、进度、审核、发布、筛选�
   ]);
   for (const text of [
     "当前正式图谱来自旧正式大纲",
-    "进度",
     "保存审核稿",
     "发布知识图谱",
     "重试 AI 增强",
@@ -38,6 +43,21 @@ test("教师图谱页面包含来源过期、进度、审核、发布、筛选�
     "beforeunload",
   ])
     assert.match(source, new RegExp(text, "u"));
+  assert.match(
+    source,
+    /<TaskProgressStrip\b[^>]*progress=\{[^}]*state\.draft\.progress/u,
+  );
+  const progress = renderToStaticMarkup(
+    React.createElement(TaskProgressStrip, {
+      label: "知识图谱生成中",
+      progress: 47,
+    }),
+  );
+  const bar = progress.match(/<div\b[^>]*role="progressbar"[^>]*>/u)?.[0];
+  assert.ok(bar);
+  assert.match(bar, /aria-label="知识图谱生成中"/u);
+  assert.match(bar, /aria-valuenow="47"/u);
+  assert.match(progress, />47%<\//u);
   assert.doesNotMatch(source, /重要程度/u);
   assert.doesNotMatch(source, /lg:absolute lg:inset-y-0 lg:right-0/u);
   assert.match(source, /收起节点目录/u);

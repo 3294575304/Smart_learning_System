@@ -1,59 +1,129 @@
 "use client";
-import { ObjectiveLink } from "./objective-detail";
-import { UploadFeedback, type UploadStatus } from "./upload-feedback";
+import { EvaluationBadge } from "./evaluation-status";
+import type { UploadStatus } from "./upload-feedback";
+import { SyllabusFeedback } from "./syllabus-feedback";
+import { IssueList, revealIssue } from "./issue-list";
+import type { WizardIssue } from "@/services/accreditation/wizard-issues";
 import { useMemo, useState } from "react";
-import { Check, Search, Sparkles, X } from "lucide-react";
+import { Check, Search, FileText } from "lucide-react";
 import { WizardFilePicker, WizardUploadArea } from "./wizard-upload-area";
-import type { Plan, SyllabusEntry } from "@/services/accreditation/schemas";
+import type {
+  Plan,
+  SyllabusEntry,
+  Cycle,
+} from "@/services/accreditation/schemas";
 import { matchImportedCourseName } from "@/services/accreditation/helpers";
+import { combineReviewedSyllabi } from "@/services/accreditation/syllabus-aliases";
 import { adminConfirm } from "@/components/ui/admin-dialog";
+import { AdminModal } from "@/components/ui/admin-modal";
+import { SyllabusReview } from "./syllabus-review";
+import {
+  syllabusPreview,
+  repeatedGoals,
+  type Draft,
+  type CoursePreview,
+} from "./syllabus-preview";
 
 const primaryBtn =
-  "rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-sky-700 disabled:opacity-40";
+  "rounded-lg bg-sky-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-sky-800 disabled:opacity-40";
 const secondaryBtn =
   "rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:border-sky-300 hover:text-sky-700 disabled:opacity-40";
-
-type Draft = SyllabusEntry & {
-  selected: string;
-  automatic: string;
-};
-
-type FilterTab = "all" | "attention" | "matched";
+type Edit = Partial<Pick<Draft, "skipped" | "selected" | "choices">>;
 
 export function SyllabusStep({
+  location,
+  onLocate,
   plan,
+  cycle,
   busy,
   locked,
   save,
   next,
   status,
   onStatus,
+  previous,
+  chooseSaved,
+  pendingNames = 0,
 }: {
+  location?: WizardIssue;
+  onLocate: (issue: WizardIssue) => void;
   status: UploadStatus | null;
   onStatus: (status: UploadStatus | null) => void;
   plan: Plan;
+  cycle?: Cycle;
   busy: boolean;
   locked: boolean;
   save: (items: SyllabusEntry[]) => Promise<boolean>;
   next: () => void;
+  previous?: () => void;
+  pendingNames?: number;
+  chooseSaved?: (
+    course: string,
+    pointId: string,
+    goalId: string,
+  ) => Promise<boolean>;
 }) {
-  const [rows, setRows] = useState<Draft[]>([]);
-  const [issues, setIssues] = useState("");
+  const [raw, setRaw] = useState<SyllabusEntry[]>([]);
+  const [edits, setEdits] = useState<Record<string, Edit>>({});
+  const [issues, setIssues] = useState<string[]>([]);
   const [reading, setReading] = useState(false);
-  const [filter, setFilter] = useState<FilterTab>("all");
+  const [savingChoice, setSavingChoice] = useState(false);
+  const [choiceMessage, setChoiceMessage] = useState("");
   const [pickerIndex, setPickerIndex] = useState<number | null>(null);
   const [pickerQuery, setPickerQuery] = useState("");
-  const [showSavedList, setShowSavedList] = useState(false);
-
+  const [revision, setRevision] = useState(0);
   const names = useMemo(() => plan.courses.map((c) => c.name), [plan.courses]);
-  const saved = useMemo(
-    () => plan.courses.filter((c) => c.syllabusTargets?.length),
-    [plan.courses],
-  );
+  // Keep original extracts until commit. A course-name decision in step 1 can
+  // combine headings or renumber OBJ IDs without requiring a second upload.
+  const rows = useMemo(() => {
+    const counts = new Map<string, number>();
+    return combineReviewedSyllabi(raw, cycle).map((item) => {
+      const automatic =
+        matchImportedCourseName(item.course, names).matched ?? "";
+      const signature = JSON.stringify([
+        item.file,
+        item.course,
+        item.targets.map((t) => [t.id, t.originalCourse, t.originalId]),
+      ]);
+      const n = counts.get(signature) ?? 0;
+      counts.set(signature, n + 1);
+      const key = n + ":" + signature;
+      const edit = edits[key];
+      const valid = edit && (!edit.selected || names.includes(edit.selected));
+      return {
+        ...item,
+        automatic,
+        selected: automatic,
+        ...(valid ? edit : {}),
+        key,
+      };
+    });
+  }, [raw, cycle, names, edits]);
   const selected = rows.filter((r) => r.selected);
-  const disabled = locked || busy || reading || status?.phase === "saving";
-  const hasPrevious = saved.length > 0 || rows.length > 0 || !!status;
-  const actionLabel = reading
+  const duplicates =
+    new Set(selected.map((r) => r.selected)).size !== selected.length;
+  const invalid = selected.some(repeatedGoals);
+  const origins = selected.filter((r) => r.targets.some((t) => t.originalId));
+  const saved = plan.courses.filter((c) => c.syllabusTargets?.length);
+  const hasPrevious = saved.length > 0 || raw.length > 0 || !!status;
+  const disabled =
+    locked || busy || reading || savingChoice || status?.phase === "saving";
+  const pickerRow = pickerIndex !== null ? rows[pickerIndex] : undefined;
+  const pickerCandidates = names.filter((n) =>
+    n.toLowerCase().includes(pickerQuery.trim().toLowerCase()),
+  );
+  const data = useMemo(
+    () => syllabusPreview(plan, rows, cycle),
+    [plan, rows, cycle],
+  );
+  const files = [
+    ...new Set(
+      rows.length
+        ? rows.map((r) => r.file)
+        : saved.map((c) => c.syllabusName).filter(Boolean),
+    ),
+  ];
+  const label = reading
     ? status?.repeat
       ? "重新上传中…"
       : "上传中…"
@@ -61,51 +131,43 @@ export function SyllabusStep({
       ? "重新上传教学大纲"
       : "选择教学大纲";
   const picker = {
-    label: actionLabel,
+    label,
     repeat: hasPrevious,
     accept: ".docx",
     multiple: true,
     disabled,
     onFiles: (files: File[]) => void upload(files),
   };
-  const duplicates =
-    new Set(selected.map((r) => r.selected)).size !== selected.length;
-
-  const attentionCount = rows.length - selected.length;
-  const diffCount = rows.filter(
-    (r) => r.selected && r.selected !== r.course,
-  ).length;
-
-  const visibleRows = useMemo(() => {
-    const indexed = rows.map((row, index) => ({ row, index }));
-    const filtered = indexed.filter(({ row }) => {
-      if (filter === "attention") return !row.selected;
-      if (filter === "matched") return Boolean(row.selected);
-      return true;
-    });
-    // 需确认项置顶，方便优先处理
-    return filtered.sort((a, b) => {
-      const aNeeds = a.row.selected ? 1 : 0;
-      const bNeeds = b.row.selected ? 1 : 0;
-      return aNeeds - bNeeds || a.index - b.index;
-    });
-  }, [rows, filter]);
-
-  const pickerRow = pickerIndex !== null ? rows[pickerIndex] : null;
-  const pickerCandidates = useMemo(() => {
-    const q = pickerQuery.trim().toLowerCase();
-    return names.filter((n) => !q || n.toLowerCase().includes(q));
-  }, [names, pickerQuery]);
+  const supplement = (
+    <label
+      className={
+        secondaryBtn +
+        " relative inline-block cursor-pointer focus-within:ring-2 focus-within:ring-sky-400"
+      }
+    >
+      {reading ? "读取中…" : rows.length ? "追加上传大纲" : "补传修订版大纲"}
+      <input
+        className="sr-only"
+        type="file"
+        multiple
+        accept=".docx"
+        disabled={disabled}
+        onChange={(event) => {
+          void upload(Array.from(event.currentTarget.files ?? []), true);
+          event.currentTarget.value = "";
+        }}
+      />
+    </label>
+  );
 
   async function upload(files: File[], append = false) {
     if (!files.length || disabled) return;
-    setFilter("all");
-    setShowSavedList(false);
     setPickerIndex(null);
-    setIssues("");
+    setIssues([]);
+    setChoiceMessage("");
     setReading(true);
     const repeat = hasPrevious;
-    const added: Draft[] = [];
+    const added: SyllabusEntry[] = [];
     const errors: string[] = [];
     for (const [i, file] of files.entries()) {
       onStatus({
@@ -114,6 +176,12 @@ export function SyllabusStep({
         detail: "正在读取 " + (i + 1) + " / " + files.length + "　" + file.name,
       });
       try {
+        if (
+          !/\.docx$/i.test(file.name) ||
+          !file.size ||
+          file.size > 20 * 1024 * 1024
+        )
+          throw Error("请上传有效的 DOCX 文件，每份不超过 20 MB。");
         const form = new FormData();
         form.set("file", file);
         form.set("mode", "matrix");
@@ -125,11 +193,7 @@ export function SyllabusStep({
         const json = await res.json();
         if (!res.ok || !json.success)
           throw Error(json.error || "请检查文件后重试");
-        for (const item of json.data as SyllabusEntry[]) {
-          const matched =
-            matchImportedCourseName(item.course, names).matched ?? "";
-          added.push({ ...item, selected: matched, automatic: matched });
-        }
+        added.push(...(json.data as SyllabusEntry[]));
       } catch (e) {
         errors.push(
           file.name +
@@ -139,37 +203,113 @@ export function SyllabusStep({
       }
     }
     setReading(false);
+    setIssues(errors);
     if (!added.length) {
       onStatus({
         phase: "failed",
         repeat,
         detail:
-          (errors.join("；") || "没有识别到大纲。") +
+          (errors.length ? "请查看文件问题并重新上传。" : "没有识别到大纲。") +
           (rows.length ? " 上次待确认列表已保留。" : ""),
       });
       return;
     }
-    const drafts = append
-      ? [...rows.filter((p) => !added.some((a) => a.file === p.file)), ...added]
-      : added;
-    setRows(drafts);
-    setIssues(errors.join("；"));
-    onStatus({
-      phase: "review",
-      repeat,
-      detail: "本次识别 " + added.length + " 门，请核对课程并保存大纲映射。",
-    });
+    const kept = append
+      ? raw.filter((p) => !added.some((a) => a.file === p.file))
+      : [];
+    setRaw([...kept, ...added]);
+    setEdits((prev) =>
+      append
+        ? Object.fromEntries(
+            rows
+              .filter(
+                (r) => !added.some((a) => a.file === r.file) && prev[r.key],
+              )
+              .map((r) => [r.key, prev[r.key]]),
+          )
+        : {},
+    );
+    setRevision((v) => v + 1);
+    // The summary follows the live preview, including later changes in step 1.
+    onStatus({ phase: "review", repeat, detail: "" });
   }
 
+  function openPicker(i: number) {
+    setPickerIndex(i);
+    setPickerQuery("");
+  }
+  function edit(i: number, patch: Edit) {
+    const key = rows[i].key;
+    setEdits((prev) => ({ ...prev, [key]: { ...prev[key], ...patch } }));
+  }
+  function pickCourse(name: string) {
+    if (pickerIndex === null || disabled) return;
+    edit(pickerIndex, { selected: name, skipped: !name, choices: undefined });
+    setPickerIndex(null);
+    setChoiceMessage("");
+    onStatus({
+      phase: "review",
+      repeat: status?.repeat ?? false,
+      detail: name
+        ? "已指定《" + name + "》，请核对映射后保存。"
+        : "本条大纲已跳过，不会导入。",
+    });
+  }
+  async function choose(
+    row: CoursePreview,
+    pointId: string,
+    targetId: string,
+    goalId: string,
+  ) {
+    if (disabled) return;
+    if (row.index !== undefined) {
+      const choices =
+        row.draft?.choices?.filter((c) => c.pointId !== pointId) ?? [];
+      edit(row.index, { choices: [...choices, { pointId, goalId: targetId }] });
+      setChoiceMessage(
+        row.name +
+          " · " +
+          pointId +
+          " 已选 " +
+          targetId +
+          "，保存大纲映射后生效。",
+      );
+    } else if (chooseSaved) {
+      setSavingChoice(true);
+      setChoiceMessage("正在保存映射…");
+      try {
+        if (!(await chooseSaved(row.name, pointId, goalId)))
+          throw Error("映射未保存，请核对目标后重试。");
+        setChoiceMessage(row.name + " · " + pointId + " 已保存 " + targetId);
+      } catch (err) {
+        setChoiceMessage(
+          err instanceof Error ? err.message : "保存失败，请重试。",
+        );
+      } finally {
+        setSavingChoice(false);
+      }
+    }
+  }
   async function commit() {
-    if (disabled || duplicates || !selected.length) return;
+    if (disabled || pendingNames || duplicates || invalid || !selected.length)
+      return;
     if (
       !(await adminConfirm({
         title: "保存教学大纲",
         message:
-          "将按所选 " +
+          "将保存 " +
           selected.length +
-          " 门大纲重新匹配目标，唯一匹配的 OBJ 将自动选中，缺失或多项匹配需手动核对。保留课程权重、阈值和已录成绩。未选课程不会导入。",
+          " 门大纲。保留培养方案的权重和阈值，未选课程不会导入。未明确的映射可在第四步核对。" +
+          (origins.length
+            ? "其中 " +
+              origins.length +
+              " 门含合并来源，请确认已核对原课程名、原编号和当前编号。"
+            : "") +
+          (data.retained
+            ? "有 " +
+              data.retained +
+              " 门旧成绩因目标变化将单独保留，不再参与计算。"
+            : ""),
         confirmLabel: "确认保存",
       }))
     )
@@ -180,20 +320,25 @@ export function SyllabusStep({
       repeat,
       detail: "正在保存 " + selected.length + " 门大纲映射…",
     });
+    setChoiceMessage("");
     try {
       const ok = await save(
-        selected.map(({ selected: course, targets, file }) => ({
+        selected.map(({ selected: course, targets, file, choices }) => ({
           course,
           targets,
           file,
+          ...(choices?.length ? { choices } : {}),
         })),
       );
       if (!ok) throw Error("保存失败，请核对课程与目标编号后重试。");
-      const remaining = rows.filter((r) => !r.selected);
-      setRows(remaining);
-      setFilter("all");
+      const remaining = rows
+        .filter((r) => !r.selected && !r.skipped)
+        .map(({ course, targets, file }) => ({ course, targets, file }));
+      setRaw(remaining);
+      setEdits({});
+      setRevision((n) => n + 1);
       onStatus({
-        phase: remaining.length ? "review" : issues ? "failed" : "saved",
+        phase: remaining.length ? "review" : issues.length ? "failed" : "saved",
         repeat,
         detail:
           "已保存 " +
@@ -201,7 +346,7 @@ export function SyllabusStep({
           " 门大纲。" +
           (remaining.length
             ? remaining.length + " 门未匹配，请指定课程或跳过。"
-            : issues
+            : issues.length
               ? "部分文件读取失败，请核对后补传。"
               : "可继续上传课程质量报告。"),
       });
@@ -213,46 +358,164 @@ export function SyllabusStep({
       });
     }
   }
-
-  function openPicker(index: number) {
-    setPickerIndex(index);
-    setPickerQuery("");
-  }
-
-  function pickCourse(courseName: string) {
-    if (pickerIndex === null) return;
-    setRows((prev) =>
-      prev.map((row, i) =>
-        i === pickerIndex ? { ...row, selected: courseName } : row,
-      ),
-    );
-    setPickerIndex(null);
-    setPickerQuery("");
-  }
-
-  const savedPct = names.length
-    ? Math.min(100, Math.round((saved.length / names.length) * 100))
-    : 0;
-
+  const show = !!(rows.length || saved.length || locked);
+  const pending = data.total - data.ready;
+  const problems: WizardIssue[] = issues.map((message) => ({
+    step: 2,
+    field: "upload",
+    message,
+  }));
+  if (show)
+    for (const row of data.entries) {
+      if (row.draft?.skipped) continue;
+      const target = { step: 2 as const, rowId: row.id, course: row.name };
+      if (
+        row.duplicate ||
+        row.invalid ||
+        (row.draft && !row.draft.selected) ||
+        !row.targets.length
+      ) {
+        problems.push({
+          ...target,
+          file: row.file,
+          field: "name",
+          message: row.duplicate
+            ? "请更换或跳过重复匹配的课程。"
+            : row.invalid
+              ? "OBJ 编号重复，请更正后补传或跳过。"
+              : row.warning || "缺少教学大纲",
+        });
+        continue;
+      }
+      for (const m of row.mappings.filter((m) => !m.goal))
+        problems.push({
+          ...target,
+          field: "mapping",
+          pointId: m.point.id,
+          message: m.status,
+        });
+      for (const extra of row.extra)
+        problems.push({
+          ...target,
+          field: "mapping",
+          pointId: extra.id,
+          goalId: extra.goal,
+          message: "大纲标注的支撑关系未列入培养方案。",
+        });
+      for (const goal of row.unmarked)
+        problems.push({
+          ...target,
+          field: "mapping",
+          goalId: goal.id,
+          message: "大纲未标明该目标的指标点。",
+        });
+    }
+  const actions = (
+    <>
+      {!locked && !!selected.length && (
+        <button
+          type="button"
+          className={primaryBtn}
+          disabled={
+            disabled ||
+            !!pendingNames ||
+            duplicates ||
+            invalid ||
+            !selected.length
+          }
+          onClick={commit}
+        >
+          {status?.phase === "saving"
+            ? "正在保存…"
+            : "保存大纲映射 (" + selected.length + ")"}
+        </button>
+      )}
+      <button
+        type="button"
+        className={primaryBtn}
+        disabled={
+          busy ||
+          reading ||
+          savingChoice ||
+          status?.phase === "saving" ||
+          selected.length > 0 ||
+          !!pendingNames
+        }
+        onClick={next}
+      >
+        下一步 · 上传课程质量报告 →
+      </button>
+    </>
+  );
   return (
-    <section className="space-y-4 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
+    <section
+      id="wizard-upload-2"
+      className="min-w-0 space-y-3 rounded-2xl border border-slate-200/90 bg-white p-3 shadow-sm sm:p-5"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
           <h2 className="text-base font-bold text-slate-900">上传教学大纲</h2>
           <p className="mt-1 text-xs text-slate-500">
-            自动匹配课程目标（OBJ）与指标点。支持整册或多份大纲，每份不超过 20
+            自动匹配课程目标（OBJ）与指标点。支持整册或多份 DOCX，每份不超过 20
             MB。
           </p>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 tabular-nums">
-          <Sparkles className="size-3.5" aria-hidden="true" />
-          {saved.length
-            ? "已关联 " + saved.length + " / " + names.length + " 门"
-            : "支持拖拽 · 自动匹配"}
-        </span>
+        {show && (
+          <dl className="flex flex-wrap divide-x divide-slate-200 text-xs tabular-nums">
+            {(
+              [
+                [
+                  "大纲关联",
+                  data.linked,
+                  "/ " + names.length + " 门",
+                  "text-sky-700",
+                ],
+                [
+                  "已明确映射",
+                  data.ready,
+                  "/ " + data.total + " 条",
+                  "text-emerald-700",
+                ],
+                [
+                  "待核对",
+                  pending,
+                  "条",
+                  pending ? "text-amber-700" : "text-emerald-700",
+                ],
+              ] as const
+            ).map(([k, v, unit, color]) => (
+              <div key={k} className="px-2 sm:px-4">
+                <dt className="text-slate-500">{k}</dt>
+                <dd className="text-slate-500">
+                  <b className={"text-lg " + color}>{v}</b> {unit}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
       </div>
-
-      <UploadFeedback
+      {pendingNames > 0 && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+          role="alert"
+        >
+          第一步还有 {pendingNames}{" "}
+          组课程名称待确认，可先预览映射，确认课名后再保存。
+          {previous && (
+            <button
+              type="button"
+              className={secondaryBtn}
+              disabled={busy || reading}
+              onClick={previous}
+            >
+              返回确认课名
+            </button>
+          )}
+        </div>
+      )}
+      <SyllabusFeedback
+        data={data}
+        rawCount={raw.length}
         status={
           status ??
           (saved.length
@@ -263,350 +526,105 @@ export function SyllabusStep({
               }
             : null)
         }
-      />
-      {/* 未解析出待确认行时显示完整拖拽区；已有行时折叠为紧凑上传条 */}
-      {rows.length === 0 ? (
+      >
+        <IssueList
+          plan={plan}
+          issues={problems}
+          title="大纲核对问题"
+          disabled={
+            busy || reading || savingChoice || status?.phase === "saving"
+          }
+          onLocate={(issue) =>
+            issue.field === "upload"
+              ? revealIssue("wizard-upload-2")
+              : onLocate(issue)
+          }
+        />
+        {show && !locked && (
+          <div className="flex flex-wrap items-center gap-2">
+            {!!rows.length && supplement}
+            <WizardFilePicker
+              {...picker}
+              title="重新选择文件，替换尚未保存的识别列表"
+            />
+          </div>
+        )}
+      </SyllabusFeedback>
+      {!show ? (
         <WizardUploadArea
           {...picker}
           prompt="将教学大纲（DOCX）拖放到此处，或点击下方按钮上传"
           dragPrompt="松开鼠标即可开始解析教学大纲"
-          title={
-            locked
-              ? "当前方案只读，无法上传教学大纲"
-              : "上传或替换教学大纲并自动匹配课程目标"
-          }
+          title="上传或替换教学大纲并自动匹配课程目标"
         />
       ) : (
         <div
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-sky-200 bg-sky-50/40 px-4 py-3"
+          className="flex flex-wrap items-center gap-2 text-xs text-slate-500"
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
-            void upload(Array.from(e.dataTransfer.files));
+            void upload(Array.from(e.dataTransfer.files), true);
           }}
         >
-          <div hidden={reading} className="text-xs text-slate-700">
-            <span className="font-semibold text-slate-900">
-              已识别 {rows.length} 门课程
-            </span>
-            <span className="mx-1.5 text-slate-300">·</span>
-            <span>已选 {selected.length} 门</span>
-            {attentionCount > 0 ? (
-              <>
-                <span className="mx-1.5 text-slate-300">·</span>
-                <span className="font-medium text-amber-700">
-                  {attentionCount} 门未匹配
-                </span>
-              </>
-            ) : (
-              <>
-                <span className="mx-1.5 text-slate-300">·</span>
-                <span className="font-medium text-emerald-700">全部已匹配</span>
-              </>
-            )}
-          </div>
-          <label
-            className={secondaryBtn + " relative inline-block cursor-pointer"}
+          <FileText size={15} className="shrink-0 text-sky-700" />
+          <span
+            className="min-w-0 flex-1 basis-44 truncate"
+            title={files.join("、")}
           >
-            {reading ? "读取中…" : "追加上传大纲"}
-            <input
-              className="absolute inset-0 w-full cursor-pointer opacity-0"
-              type="file"
-              multiple
-              accept=".docx"
-              disabled={disabled}
-              onChange={(e) => {
-                void upload(Array.from(e.target.files ?? []), true);
-                e.target.value = "";
-              }}
-            />
-          </label>
-          <WizardFilePicker
-            {...picker}
-            title="重新选择文件，替换尚未保存的识别列表"
-          />
-        </div>
-      )}
-
-      {locked && (
-        <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-          当前方案只读，请先返回可编辑草稿。
-        </p>
-      )}
-      {issues && (
-        <p
-          className="rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-800"
-          role="status"
-        >
-          {issues}
-        </p>
-      )}
-
-      {!reading && !!rows.length && (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
-              {(
-                [
-                  ["all", `全部 (${rows.length})`],
-                  ["attention", `未匹配 (${attentionCount})`],
-                  ["matched", `已匹配 (${selected.length})`],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setFilter(key)}
-                  className={
-                    "rounded-md px-3 py-1 font-medium transition " +
-                    (filter === key
-                      ? "bg-white text-sky-700 shadow-sm"
-                      : "text-slate-600 hover:text-slate-900")
-                  }
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {diffCount > 0 && (
-                <span className="text-xs text-slate-500">
-                  {diffCount} 门课程名称有差异，仅作提示，不影响保存
-                </span>
-              )}
-              <button
-                type="button"
-                className={primaryBtn}
-                disabled={disabled || duplicates || !selected.length}
-                onClick={commit}
-              >
-                {status?.phase === "saving"
-                  ? "正在保存…"
-                  : "保存大纲映射 (" + selected.length + ")"}
-              </button>
-            </div>
-          </div>
-
-          {duplicates && (
-            <p
-              role="alert"
-              className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700"
-            >
-              多份大纲选中了同一课程，请更换或跳过重复项后再保存。
-            </p>
-          )}
-
-          <div className="max-h-[52vh] overflow-auto rounded-xl border border-slate-200">
-            <div className="sticky top-0 z-10 hidden grid-cols-[1.2fr_1.4fr_1.8fr_auto] gap-3 border-b border-slate-200 bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-500 md:grid">
-              <span>大纲课程</span>
-              <span>方案匹配结果</span>
-              <span>已识别 OBJ 编号（悬停看指标点）</span>
-              <span className="text-right">操作</span>
-            </div>
-            <div className="divide-y divide-slate-100">
-              {visibleRows.map(({ row: r, index }) => {
-                const matched = Boolean(r.selected);
-                return (
-                  <div
-                    key={`${r.file}-${r.course}-${index}`}
-                    className={
-                      "grid gap-2.5 px-4 py-2.5 text-xs md:grid-cols-[1.2fr_1.4fr_1.8fr_auto] md:items-center " +
-                      (!matched ? "bg-amber-50/40" : "bg-white")
-                    }
-                  >
-                    <div className="min-w-0">
-                      <div
-                        className="truncate font-semibold text-slate-900"
-                        title={r.course}
-                      >
-                        {r.course}
-                      </div>
-                      <div
-                        className="truncate text-[11px] text-slate-400"
-                        title={r.file}
-                      >
-                        {r.file}
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {matched ? (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700">
-                          <Check className="size-3" />
-                          {r.selected}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center rounded-md border border-dashed border-slate-300 px-2 py-0.5 text-slate-500">
-                          未匹配（将跳过）
-                        </span>
-                      )}
-                      {matched && r.selected !== r.course && (
-                        <span className="text-[11px] text-slate-500">
-                          {r.selected === r.automatic
-                            ? "已自动匹配"
-                            : "已手动选择"}{" "}
-                          · 课程名称有差异
-                        </span>
-                      )}
-                    </div>
-
-                    {/* 精简 OBJ 胶囊：仅显示识别到的 OBJ 编号，悬停显示对应指标点 */}
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[11px] text-slate-400 tabular-nums">
-                        {r.targets.length}项
-                      </span>
-                      {r.targets.map((t, j) => (
-                        <span
-                          key={`${t.id}-${j}`}
-                          title={`${t.id}${t.name ? " · " + t.name : ""} → ${t.points.join("、") || "待核对"}`}
-                          className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-700"
-                        >
-                          <ObjectiveLink course={r.selected} goal={t.id}/>
-                        </span>
-                      ))}
-                    </div>
-
-                    <div className="flex items-center justify-end gap-2.5">
-                      <button
-                        type="button"
-                        disabled={disabled}
-                        onClick={() => openPicker(index)}
-                        className="font-medium text-slate-500 hover:text-slate-900 disabled:opacity-40"
-                      >
-                        {r.selected ? "更换" : "指定"}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-              {visibleRows.length === 0 && (
-                <div className="px-4 py-6 text-center text-xs text-slate-400">
-                  当前筛选条件下暂无课程
-                </div>
-              )}
-            </div>
-          </div>
-        </>
-      )}
-
-      {/* 底部进度条与下一步 */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
-        <div className="flex flex-wrap items-center gap-3 text-xs">
-          <span className="text-slate-500">已关联进度</span>
-          <div className="h-1.5 w-28 overflow-hidden rounded-full bg-slate-200">
-            <div
-              className="h-full rounded-full bg-sky-600 transition-all"
-              style={{ width: `${savedPct}%` }}
-            />
-          </div>
-          <span className="font-semibold text-slate-700 tabular-nums">
-            {saved.length} / {names.length} 门
+            {files[0] || "未关联教学大纲"}
+            {files.length > 1 ? " 等 " + files.length + " 份文件" : ""}
           </span>
-          {saved.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setShowSavedList((v) => !v)}
-              className="text-sky-700 hover:underline"
-            >
-              {showSavedList ? "收起明细" : "查看明细"}
-            </button>
+          {locked ? (
+            <EvaluationBadge status="只读">当前方案只读</EvaluationBadge>
+          ) : (
+            <>
+              <span>
+                {rows.length
+                  ? "预览中 · 已选 " + selected.length + " 门 · "
+                  : ""}
+                已保存 {saved.length} / {names.length} 门
+              </span>
+              <span className="rounded-md border border-dashed border-sky-200 px-2 py-1 text-sky-700">
+                拖入 DOCX 补传
+              </span>
+            </>
           )}
         </div>
-
-        <button
-          type="button"
-          className={primaryBtn}
-          disabled={busy || reading || selected.length > 0}
-          onClick={next}
-        >
-          下一步 · 上传课程质量报告 →
-        </button>
-      </div>
-
-      {showSavedList && saved.length > 0 && (
-        <div className="grid gap-1.5 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-xs sm:grid-cols-2 lg:grid-cols-3">
-          {saved.map((c) => (
-            <div
-              key={c.name}
-              className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 bg-white px-2.5 py-1.5"
-            >
-              <span className="truncate font-medium text-slate-800">
-                {c.name}
-              </span>
-              <span className="shrink-0 font-mono text-[11px] text-slate-500">
-                {c.syllabusTargets?.length ?? 0} 个 OBJ
-              </span>
-            </div>
-          ))}
-        </div>
       )}
-
-      {/* 搜索式课程选择弹窗（替代原生 <select>） */}
+      {choiceMessage && (
+        <p role="status" className="text-xs text-sky-800">
+          {choiceMessage}
+        </p>
+      )}
+      {show ? (
+        <SyllabusReview
+          location={location}
+          key={revision}
+          data={data}
+          disabled={disabled}
+          locked={locked}
+          previous={previous}
+          openPicker={openPicker}
+          choose={choose}
+          canChooseSaved={!!chooseSaved}
+          actions={actions}
+          supplement={supplement}
+        />
+      ) : (
+        <div className="flex justify-end">{actions}</div>
+      )}
       {pickerRow && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
-          onClick={() => setPickerIndex(null)}
-        >
-          <div
-            className="w-full max-w-md space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
+        <AdminModal
+          open
+          title={"为《" + pickerRow.course + "》指定方案课程"}
+          onClose={() => setPickerIndex(null)}
+          footer={
             <div className="flex items-center justify-between gap-2">
-              <h3 className="truncate text-sm font-bold text-slate-900">
-                为《{pickerRow.course}》指定方案课程
-              </h3>
               <button
                 type="button"
-                aria-label="关闭课程选择弹窗"
-                onClick={() => setPickerIndex(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
-            <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                autoFocus
-                value={pickerQuery}
-                onChange={(e) => setPickerQuery(e.target.value)}
-                placeholder="输入课程名称关键词筛选..."
-                className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pr-3 pl-8 text-xs text-slate-900 outline-none focus:border-sky-500 focus:bg-white"
-              />
-            </div>
-            <div className="max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
-              {pickerCandidates.map((n) => {
-                const active = pickerRow.selected === n;
-                return (
-                  <button
-                    key={n}
-                    type="button"
-                    onClick={() => pickCourse(n)}
-                    className={
-                      "flex w-full items-center justify-between px-3 py-2 text-left text-xs transition " +
-                      (active
-                        ? "bg-sky-50 font-semibold text-sky-700"
-                        : "text-slate-700 hover:bg-slate-50")
-                    }
-                  >
-                    <span className="truncate">{n}</span>
-                    {active && <Check className="size-3.5 shrink-0" />}
-                  </button>
-                );
-              })}
-              {pickerCandidates.length === 0 && (
-                <div className="p-4 text-center text-xs text-slate-400">
-                  无匹配课程
-                </div>
-              )}
-            </div>
-            <div className="flex items-center justify-between pt-1">
-              <button
-                type="button"
+                disabled={disabled}
                 onClick={() => pickCourse("")}
-                className="text-xs font-medium text-slate-500 hover:text-amber-700"
+                className="text-xs font-semibold text-amber-800"
               >
                 设为跳过（不导入）
               </button>
@@ -618,8 +636,45 @@ export function SyllabusStep({
                 取消
               </button>
             </div>
+          }
+        >
+          <div className="relative mb-3">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              autoFocus
+              value={pickerQuery}
+              onChange={(e) => setPickerQuery(e.target.value)}
+              aria-label="筛选方案课程"
+              placeholder="输入课程名称关键词筛选..."
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pr-3 pl-8 text-xs text-slate-900"
+            />
           </div>
-        </div>
+          <div className="max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
+            {pickerCandidates.map((n) => (
+              <button
+                key={n}
+                type="button"
+                disabled={disabled}
+                onClick={() => pickCourse(n)}
+                className={
+                  "flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-sky-50 " +
+                  (pickerRow.selected === n
+                    ? "bg-sky-50 font-semibold text-sky-700"
+                    : "text-slate-700")
+                }
+              >
+                <span className="break-words">{n}</span>
+                {pickerRow.selected === n && <Check size={14} />}
+              </button>
+            ))}
+            {!pickerCandidates.length && (
+              <p className="p-4 text-center text-xs text-slate-400">
+                无匹配课程
+              </p>
+            )}
+          </div>
+        </AdminModal>
       )}
     </section>
   );

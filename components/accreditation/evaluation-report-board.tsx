@@ -1,5 +1,6 @@
 "use client";
-import { useMemo, useState } from "react";
+import { EvaluationBadge } from "./evaluation-status";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeftRight,
   ClipboardCheck,
@@ -12,9 +13,13 @@ import {
   formatAttainment,
   previewMinimum,
 } from "@/services/accreditation/helpers";
-import { newestFirst } from "@/services/accreditation/evaluation-cycles";
 import {
-  cohortInfo,
+  cohortYear,
+  newestFirst,
+} from "@/services/accreditation/evaluation-cycles";
+import { requirementTitle as shortName } from "@/services/accreditation/requirement-comparison";
+import {
+  comparisonBarValue,
   comparisonDelta,
   comparisonLabels,
   comparisonStats,
@@ -24,7 +29,6 @@ import {
   pairKey,
   resultSide,
   scoreState,
-  type CohortInfo,
   type ComparisonExport,
   type MappingChoice,
   type Requirement,
@@ -35,25 +39,24 @@ import { RequirementComparisonChart } from "./requirement-comparison-chart";
 import { CohortResultDetails, type ResultRow } from "./cohort-result-details";
 import { EvaluationReportEntry } from "./evaluation-report-entry";
 import { ImprovementTasks } from "./improvement-tasks";
+import { SupervisionBoard, useSupervisionData } from "./supervision-board";
 
 const card = "min-w-0 rounded-xl border border-slate-200 bg-white shadow-xs";
 const btn =
   "inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800 disabled:opacity-50";
 const link =
   "inline-flex min-h-8 items-center gap-1 text-xs font-semibold text-sky-700 hover:text-sky-900 disabled:opacity-40";
-const shortName = (name: string) =>
-  name.split(/[：:]/u)[0].replace(/^(?:毕业要求|GR)?\s*\d+[.、．\s]+/iu, "");
 
 function CohortPicker({
   all,
-  selected,
+  selectedId,
   secondary,
   otherId,
   disabled,
   onChange,
 }: {
-  all: CohortInfo[];
-  selected?: CohortInfo;
+  all: Pick<Cycle, "id" | "name">[];
+  selectedId?: string;
   secondary?: boolean;
   otherId?: string;
   disabled: boolean;
@@ -61,52 +64,47 @@ function CohortPicker({
 }) {
   const title = secondary ? "对比届次" : "评价届次";
   return (
-    <label className="flex min-w-0 flex-1 flex-col gap-1.5 text-xs text-slate-600 sm:flex-row sm:items-center sm:gap-2">
+    <label className="flex min-w-0 flex-col gap-1.5 text-xs text-slate-600 sm:flex-row sm:items-center sm:gap-2">
       <span className="shrink-0">{title}</span>
-      <div className="relative min-w-0 flex-1">
-        <select
-          aria-label={title}
-          value={selected?.id ?? ""}
-          disabled={disabled}
-          onChange={(e) => onChange(e.target.value)}
-          className={
-            "h-9 w-full min-w-0 cursor-pointer truncate rounded-lg border px-1 text-xs font-medium text-slate-900 outline-sky-600 disabled:opacity-60 sm:w-52 sm:px-2 lg:w-56 " +
-            (secondary
-              ? "border-slate-200 bg-white"
-              : "border-sky-200 bg-sky-50/40") +
-            (selected ? " sm:pr-16" : "")
-          }
-        >
-          {secondary && <option value="">不对比</option>}
-          {all.map((c) => (
+      <select
+        aria-label={title}
+        value={selectedId ?? ""}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+        className={
+          "h-9 w-30 min-w-0 max-w-full cursor-pointer truncate rounded-lg border px-2 text-xs font-medium text-slate-900 outline-sky-600 " +
+          (secondary
+            ? "border-slate-200 bg-white"
+            : "border-sky-200 bg-sky-50/40")
+        }
+      >
+        {secondary && <option value="">不对比</option>}
+        {all.map((c) => {
+          const year = cohortYear(c.name);
+          const hint = selectedId ? "交换两个届次" : "当前届";
+          return (
             <option
               key={c.id}
               value={c.id}
-              disabled={!selected && c.id === otherId}
+              disabled={!selectedId && c.id === otherId}
+              title={c.id === otherId ? hint : undefined}
             >
-              {c.name} · {c.version}
-              {c.id === otherId ? (selected ? "（交换）" : "（当前届）") : ""}
+              {year ? `${year}级` : c.name}
             </option>
-          ))}
-        </select>
-        {selected && (
-          <span
-            className={
-              "pointer-events-none absolute -top-5 right-0 rounded-md px-1.5 py-0.5 text-[10px] font-medium sm:top-1/2 sm:right-5 sm:-translate-y-1/2 sm:text-[11px] " +
-              (selected.status === "已发布"
-                ? "bg-emerald-50 text-emerald-800"
-                : "bg-sky-50 text-sky-800")
-            }
-          >
-            {selected.status}
-          </span>
-        )}
-      </div>
+          );
+        })}
+      </select>
     </label>
   );
 }
 
 type BoardProps = {
+  supervision?: {
+    role: "major" | "college";
+    workspaceId: string;
+    taskId: string | null;
+    fromArchives: boolean;
+  };
   state: State;
   cycle: Cycle;
   report: Report;
@@ -115,7 +113,7 @@ type BoardProps = {
   onBackToInstances: () => void;
   onReview: () => void;
   onCycleChange: (id: string) => void;
-  onExportReport: (comparison?: ComparisonExport) => void;
+  onExportReport?: (comparison?: ComparisonExport) => void;
   mappingError?: string;
   onSaveMapping: (
     cycleId: string,
@@ -137,8 +135,40 @@ export function EvaluationReportBoard(props: BoardProps) {
     onCycleChange,
     onBackToInstances,
     onReview,
+    onExportReport,
   } = props;
-  const [taskTab, setTaskTab] = useState(false);
+  const scope = props.supervision;
+  const college = scope?.role === "college";
+  const focusId = scope?.taskId;
+  type View = "results" | "tasks" | "college";
+  const [view, setView] = useState<View>(
+    college && (!scope.fromArchives || focusId)
+      ? "college"
+      : focusId
+        ? "tasks"
+        : "results",
+  );
+  useEffect(() => {
+    if (focusId) setView(college ? "college" : "tasks");
+  }, [focusId, college]);
+  const taskTab = view === "tasks";
+  const major = scope?.role === "major";
+  const supervision = useSupervisionData(
+    major
+      ? { role: "major", workspaceId: scope.workspaceId, cycleId: cycle.id }
+      : undefined,
+    focusId,
+  );
+  function selectView(next: View) {
+    if (next === view) return;
+    if (focusId) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("taskId");
+      window.history.replaceState(null, "", url);
+    }
+    if (next === "tasks" && major) supervision.refresh();
+    setView(next);
+  }
   // 主届次以工作区成功加载的结果为准。网络失败时两个选择框仍与表内数据一致。
   const [pair, setPair] = useState({ left: cycle.id, right: "" });
   const rightId = cycle.id === pair.right ? pair.left : pair.right;
@@ -146,8 +176,8 @@ export function EvaluationReportBoard(props: BoardProps) {
     (c) => c.id === rightId && c.id !== cycle.id,
   );
   const all = useMemo(
-    () => [...state.cycles].sort(newestFirst).map((c) => cohortInfo(state, c)),
-    [state],
+    () => [...state.cycles].sort(newestFirst),
+    [state.cycles],
   );
   const current = resultSide(state, cycle, report);
   const comparison = useMemo(() => {
@@ -166,7 +196,9 @@ export function EvaluationReportBoard(props: BoardProps) {
     setPair({ left: cycle.id, right: baselineCycle?.id ?? "" });
     onCycleChange(id);
   }
-  const open = (cycle.tasks ?? []).filter((t) => !t.done).length;
+  const open =
+    (cycle.tasks ?? []).filter((t) => !t.done).length +
+    (supervision.data?.tasks.filter((t) => t.status !== "closed").length ?? 0);
   const tabStyle = (active: boolean) =>
     "inline-flex min-h-12 items-center gap-1.5 border-b-2 text-sm font-semibold sm:min-h-14 " +
     (active
@@ -180,12 +212,23 @@ export function EvaluationReportBoard(props: BoardProps) {
           " flex flex-wrap items-center justify-between gap-x-4 px-3 sm:px-5"
         }
       >
-        <div className="flex gap-5">
+        <div className="flex flex-wrap gap-x-4">
+          {college && (
+            <button
+              type="button"
+              aria-pressed={view === "college"}
+              className={tabStyle(view === "college")}
+              onClick={() => selectView("college")}
+            >
+              <ClipboardCheck className="size-4" aria-hidden />
+              本院督办
+            </button>
+          )}
           <button
             type="button"
-            aria-pressed={!taskTab}
-            className={tabStyle(!taskTab)}
-            onClick={() => setTaskTab(false)}
+            aria-pressed={view === "results"}
+            className={tabStyle(view === "results")}
+            onClick={() => selectView("results")}
           >
             <TrendingUp className="size-4" aria-hidden />
             历届对比
@@ -194,57 +237,73 @@ export function EvaluationReportBoard(props: BoardProps) {
             type="button"
             aria-pressed={taskTab}
             className={tabStyle(taskTab)}
-            onClick={() => setTaskTab(true)}
+            onClick={() => selectView("tasks")}
           >
             <ClipboardCheck className="size-4" aria-hidden />
-            改进任务{" "}
-            <span className="rounded-full bg-slate-100 px-2 text-xs">
-              {open}
-            </span>
+            {college ? "课程改进" : "改进任务"}{" "}
+            {(!major || supervision.data) && (
+              <span
+                title="未办结任务"
+                className="rounded-full bg-slate-100 px-2 text-xs"
+              >
+                {open}
+              </span>
+            )}
           </button>
         </div>
-        <div className="flex w-full min-w-0 items-end justify-end gap-2 py-3 sm:w-auto sm:items-center sm:gap-4">
-          <CohortPicker
-            all={all}
-            selected={current}
-            otherId={baselineCycle?.id}
-            disabled={busy}
-            onChange={switchPrimary}
-          />
-          {!taskTab && (
-            <>
-              {baselineCycle && (
-                <button
-                  type="button"
-                  aria-label="交换两个届次"
-                  title="交换两个届次"
+        {view !== "college" && (
+          <div className="flex min-w-0 items-end gap-2 py-3 sm:items-center sm:gap-4">
+            <CohortPicker
+              all={all}
+              selectedId={cycle.id}
+              otherId={baselineCycle?.id}
+              disabled={busy}
+              onChange={switchPrimary}
+            />
+            {!taskTab && (
+              <>
+                {baselineCycle && (
+                  <button
+                    type="button"
+                    aria-label="交换两个届次"
+                    title="交换两个届次"
+                    disabled={busy}
+                    onClick={() => switchPrimary(baselineCycle.id)}
+                    className={btn + " h-9 shrink-0 !px-2 text-sky-700"}
+                  >
+                    <ArrowLeftRight className="size-4" />
+                    <span className="hidden lg:inline">交换</span>
+                  </button>
+                )}
+                <CohortPicker
+                  secondary
+                  all={all}
+                  selectedId={baselineCycle?.id}
+                  otherId={cycle.id}
                   disabled={busy}
-                  onClick={() => switchPrimary(baselineCycle.id)}
-                  className={btn + " h-9 shrink-0 !px-2 text-sky-700"}
-                >
-                  <ArrowLeftRight className="size-4" />
-                  <span className="hidden lg:inline">交换</span>
-                </button>
-              )}
-              <CohortPicker
-                secondary
-                all={all}
-                selected={all.find((c) => c.id === baselineCycle?.id)}
-                otherId={cycle.id}
-                disabled={busy}
-                onChange={(id) =>
-                  id === cycle.id && baselineCycle
-                    ? switchPrimary(baselineCycle.id)
-                    : setPair({ left: cycle.id, right: id })
-                }
-              />
-            </>
-          )}
-        </div>
+                  onChange={(id) =>
+                    id === cycle.id && baselineCycle
+                      ? switchPrimary(baselineCycle.id)
+                      : setPair({ left: cycle.id, right: id })
+                  }
+                />
+              </>
+            )}
+          </div>
+        )}
       </div>
-      {taskTab ? (
+      {view === "college" && college ? (
+        <SupervisionBoard
+          role="college"
+          workspaceId={scope.workspaceId}
+          cycleId={cycle.id}
+        />
+      ) : taskTab ? (
         <ImprovementTasks
-          key={cycle.id}
+          key={JSON.stringify([cycle.id, focusId])}
+          supervision={major ? supervision : undefined}
+          focusId={major ? focusId : undefined}
+          onRefresh={() => onCycleChange(cycle.id)}
           cycle={cycle}
           busy={busy}
           readOnly={props.readOnly}
@@ -292,32 +351,37 @@ export function EvaluationReportBoard(props: BoardProps) {
                 }
           }
           onAssign={props.readOnly ? undefined : props.onAssignTask}
-          onExport={() =>
-            props.onExportReport(
-              baselineCycle ? { cycle: baselineCycle, choices } : undefined,
-            )
+          onExport={
+            onExportReport
+              ? () =>
+                onExportReport(
+                  baselineCycle ? { cycle: baselineCycle, choices } : undefined,
+                )
+              : undefined
           }
         />
       )}
-      <div className="flex flex-wrap justify-end gap-3">
-        {(cycle.phase === "已发布" ||
-          cycle.locked ||
-          cycle.phase === "历史补录") && (
-          <EvaluationReportEntry
-            state={state}
-            cycle={cycle}
-            report={report}
-            variant={cycle.phase === "历史补录" ? "historical" : "published"}
-          />
-        )}
-        <button className={link} type="button" onClick={onReview}>
-          查看审核进度
-        </button>
-        <button className={btn} type="button" onClick={onBackToInstances}>
-          <FolderOpen className="size-4" />
-          历届评价档案
-        </button>
-      </div>
+      {view === "results" && (
+        <div className="flex flex-wrap justify-end gap-3">
+          {(cycle.phase === "已发布" ||
+            cycle.locked ||
+            cycle.phase === "历史补录") && (
+            <EvaluationReportEntry
+              state={state}
+              cycle={cycle}
+              report={report}
+              variant={cycle.phase === "历史补录" ? "historical" : "published"}
+            />
+          )}
+          <button className={link} type="button" aria-haspopup="dialog" onClick={onReview}>
+            审核记录
+          </button>
+          <button className={btn} type="button" onClick={onBackToInstances}>
+            <FolderOpen className="size-4" />
+            历届评价档案
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -435,7 +499,7 @@ function Results({
   baseline?: ResultSide;
   busy: boolean;
   onAssign?: BoardProps["onAssignTask"];
-  onExport: () => void;
+  onExport?: () => void;
   choices: MappingChoice[];
   confirm?: (choice: MappingChoice, reset: boolean) => Promise<boolean>;
   mappingError?: string;
@@ -478,7 +542,7 @@ function Results({
         id: r.id,
         name: shortName(r.name),
         value: r.value,
-        previous: row?.kind === "direct" ? row.right[0].value : null,
+        previous: comparisonBarValue(row),
         hint:
           row && row.kind !== "single" && row.kind !== "direct"
             ? comparisonLabels[row.kind]
@@ -542,9 +606,19 @@ function Results({
             </h3>
             {baseline && (
               <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                {current.name}共 {current.report.requirements.length} 项，
-                {baseline.name}共 {baseline.report.requirements.length} 项。
-                {byStatus("direct")} 项可直接比较，其余不计入差值统计。
+                {rows.length > 0 &&
+                rows.every((row) => row.kind === "direct") ? (
+                  <>
+                    两届共 {rows.length}{" "}
+                    项毕业要求，已全部对应。点击明细查看两届的指标点和支撑课程。
+                  </>
+                ) : (
+                  <>
+                    {current.name}共 {current.report.requirements.length} 项，
+                    {baseline.name}共 {baseline.report.requirements.length} 项。
+                    {byStatus("direct")} 项可直接比较，其余不计入差值统计。
+                  </>
+                )}
               </p>
             )}
           </div>
@@ -558,15 +632,17 @@ function Results({
                 核对 {pending.length} 项对应关系
               </button>
             )}
-            <button
-              type="button"
-              className={link}
-              disabled={busy}
-              onClick={onExport}
-            >
-              <Download aria-hidden className="size-3.5" />
-              {baseline ? "导出对比 CSV" : "导出本届 CSV"}
-            </button>
+            {onExport && (
+              <button
+                type="button"
+                className={link}
+                disabled={busy}
+                onClick={onExport}
+              >
+                <Download aria-hidden className="size-3.5" />
+                {baseline ? "导出对比 CSV" : "导出本届 CSV"}
+              </button>
+            )}
           </div>
         </div>
         <div className="my-3 flex w-fit max-w-full flex-wrap rounded-lg bg-slate-100 p-1 text-xs">
@@ -609,7 +685,7 @@ function Results({
                         {side.name} · {side.version}
                       </span>
                       <span className="mt-1 block font-normal">
-                        {side.status} ·{" "}
+                        <EvaluationBadge status={side.status} compact />{" "}
                         {side.status === "历史补录" ? "参考线" : "达标线"}{" "}
                         {side.threshold}
                       </span>
@@ -684,6 +760,11 @@ function Results({
                               {row.reason}
                             </div>
                           </>
+                        )}
+                        {row.notice && (
+                          <div className="mt-1 text-xs text-slate-600">
+                            {row.notice}
+                          </div>
                         )}
                         {savedChoice(row) && (
                           <div className="mt-1 text-xs font-medium text-emerald-700">

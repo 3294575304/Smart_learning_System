@@ -26,8 +26,26 @@ const goal = z.object({
     .refine((key) => !Object.hasOwn(Object.prototype, key)),
   name: z.string().trim().min(1).max(300),
 });
-const syllabusTarget = goal.extend({points:z.array(z.string().regex(/^\d+-\d+$/)).max(50), evidence:z.string().max(1000)});
-export const syllabusEntry = z.object({course:courseName,file:z.string().min(1).max(255),targets:z.array(syllabusTarget).min(1).max(30)});
+export const reportObjectivesSchema = z
+  .array(goal.extend({ alpha: weight.optional(), score: weight }))
+  .min(1)
+  .max(30);
+const syllabusTarget = goal.extend({
+  points: z.array(z.string().regex(/^\d+-\d+$/)).max(50),
+  evidence: z.string().max(1000),
+  originalId: goal.shape.id.optional(),
+  originalCourse: courseName.optional(),
+  originalFile: z.string().min(1).max(255).optional(),
+});
+export const syllabusEntry = z.object({
+  course: courseName,
+  file: z.string().min(1).max(255),
+  targets: z.array(syllabusTarget).min(1).max(30),
+  choices: z.array(z.object({
+    pointId: z.string().regex(/^\d+-\d+$/),
+    goalId: goal.shape.id,
+  }).strict()).max(150).optional(),
+});
 export type SyllabusEntry = z.infer<typeof syllabusEntry>;
 const requirementsSchema = z.array(z.string().min(1).max(300)).min(1).max(30);
 const referenceReportSchema = z
@@ -140,6 +158,7 @@ const returnIssue = z.object({
 export type ReturnIssue = z.infer<typeof returnIssue>;
 
 export interface Cycle {
+  courseNameReviews?: import("./course-name-actions").NameReviewRecord[];
   // 已恢复编辑的批次启用成绩保留。空数组表示全部成绩已匹配。
   retainedResults?: {
     course: string;
@@ -189,6 +208,7 @@ export interface Cycle {
     returnPoint?: string;
     returnIssues?: ReturnIssue[];
     withdrawn?: boolean;
+    revocationReason?: string;
   };
   reportReturnReason?: string;
   tasks?: {
@@ -204,7 +224,8 @@ export interface Cycle {
     formula: string;
     publishedAt: string;
     publishedBy: string;
-    approval: State["approval"];
+    /** 仅旧版快照包含独立的方案审批。 */
+    approval?: State["approval"];
     included: Record<string, string[]>;
   };
   archivedReport?: Report;
@@ -253,6 +274,15 @@ const pointReviewEdit = z
 export type PointReviewEdit = z.infer<typeof pointReviewEdit>;
 
 export const actionSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("reviewCourseName"),
+    ...base,
+    cycleId: id,
+    from: courseName,
+    to: courseName,
+    decision: z.enum(["merge", "keep", "undo"]),
+    reason,
+  }).strict(),
   z.object({
     action: z.literal("saveComparisonMapping"),
     ...base,
@@ -330,7 +360,7 @@ export const actionSchema = z.discriminatedUnion("action", [
     ...base,
     cycleId: id,
     issues: z.array(returnIssue).min(1).max(20).optional(),
-    step: z.enum(["submit", "accept", "confirm", "withdraw", "publish", "return"]),
+    step: z.enum(["submit", "accept", "confirm", "withdraw", "publish", "unpublish", "return"]),
     requirements: z.array(z.number().int().min(1).max(30)).min(1).max(30).optional(),
     pointId: z.string().regex(/^\d+-\d+$/).optional(),
     reason,
@@ -495,17 +525,7 @@ export const actionSchema = z.discriminatedUnion("action", [
     ...base,
     cycleId: id,
     targetCourse: courseName,
-    objectives: z
-      .array(
-        z.object({
-          id: goal.shape.id,
-          name: z.string().trim().min(1).max(300),
-          alpha: weight.optional(),
-          score: weight,
-        }),
-      )
-      .min(1)
-      .max(30),
+    objectives: reportObjectivesSchema,
     reason,
   }),
   z.object({
@@ -517,17 +537,7 @@ export const actionSchema = z.discriminatedUnion("action", [
         z.object({
           replaceGoals: z.literal(true).optional(),
           targetCourse: courseName,
-          objectives: z
-            .array(
-              z.object({
-                id: goal.shape.id,
-                name: z.string().trim().min(1).max(300),
-                alpha: weight.optional(),
-                score: weight,
-              }),
-            )
-            .min(1)
-            .max(30),
+          objectives: reportObjectivesSchema,
         }),
       )
       .min(1)

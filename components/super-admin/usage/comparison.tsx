@@ -8,16 +8,32 @@ import {
   type Destination,
   type TableQuery,
 } from "./model";
-import { PageBar, cny, numberText as n, percent } from "./shared";
+import { PageBar, MeteredCost, numberText as n, percent } from "./shared";
 
+const summaryHeaders = [
+  "审计活跃账号",
+  "已发送",
+  "返回 / 失败",
+  "模型返回率",
+  "报告申请 / 成稿",
+  "估算费用",
+] as const;
 type Props = {
   data: UsageOverview;
+  current?: string;
   issues: Issue[];
   go: (dest: Destination) => void;
   table: TableQuery;
   setTable: (v: TableQuery) => void;
 };
-export function Comparison({ data, issues, go, table, setTable }: Props) {
+export function Comparison({
+  data,
+  issues,
+  go,
+  table,
+  setTable,
+  current,
+}: Props) {
   const results = visibleSchools(data.schools, issues, table);
   const summary = table.mode === "summary";
   const showFailure = table.mode === "failure";
@@ -28,7 +44,13 @@ export function Comparison({ data, issues, go, table, setTable }: Props) {
   const rows = results.slice(page * table.size, (page + 1) * table.size);
   const update = (changes: Partial<TableQuery>) =>
     setTable({ ...table, page: 0, ...changes });
-  const marked = new Set(issues.map((i) => i.school.schoolId));
+  const alerts = new Map(
+    issues
+      .slice()
+      .reverse()
+      .map((i) => [i.school.schoolId, i.label]),
+  );
+  const peak = results.reduce((v, x) => Math.max(v, x.calls), 0);
   function link(s: UsageSchool, tab: number, text: string, feature?: string) {
     const id = s.schoolId;
     return id ? (
@@ -65,14 +87,13 @@ export function Comparison({ data, issues, go, table, setTable }: Props) {
         </div>
       </div>
       <div className="u-list-tools">
-        <input
-          className="u-select"
-          type="search"
-          placeholder="在表内搜索学校"
-          aria-label="在表内搜索学校"
-          value={table.term}
-          onChange={(e) => update({ term: e.target.value })}
-        />
+        <button
+          type="button"
+          className="usage-link u-issues-link"
+          onClick={() => go({ tab: 3, schoolId: current })}
+        >
+          使用提醒 {issues.length} 项 →
+        </button>
         <select
           className="u-select"
           aria-label="学校状态"
@@ -91,7 +112,7 @@ export function Comparison({ data, issues, go, table, setTable }: Props) {
           onChange={(e) => update({ sort: e.target.value })}
         >
           <option value="calls">调用量从高到低</option>
-          <option value="active">活跃账号从多到少</option>
+          <option value="active">审计活跃账号从多到少</option>
           <option value="cost">费用从高到低</option>
           <option value="failure">失败率从高到低</option>
           <option value="reports">报告申请从多到少</option>
@@ -111,27 +132,24 @@ export function Comparison({ data, issues, go, table, setTable }: Props) {
       </div>
       {!rows.length ? (
         <div className="u-blank">
-          {data.schools.length ? "暂无匹配的学校" : "暂无接入学校"}
+          {data.schools.length ? "暂无匹配的学校" : "暂无登记学校"}
         </div>
       ) : !summary && !data.features.length ? (
         <div className="u-blank">该时段没有 AI 功能日志</div>
       ) : (
         <>
           <div className="usage-table-wrap">
-            <table className="usage-table u-numbers u-matrix">
+            <table
+              className="usage-table u-numbers u-matrix"
+              data-summary={summary}
+            >
               <thead>
                 <tr>
                   <th>学校</th>
                   {summary
-                    ? [
-                        "活跃账号",
-                        "AI 调用",
-                        "返回 / 失败",
-                        "失败率",
-                        "报告申请 / 成稿",
-                        "估算费用",
-                        "操作",
-                      ].map((value) => <th key={value}>{value}</th>)
+                    ? summaryHeaders.map((value) => (
+                        <th key={value}>{value}</th>
+                      ))
                     : data.features.map((f) => (
                         <th key={f.capability}>{f.label}</th>
                       ))}
@@ -142,25 +160,62 @@ export function Comparison({ data, issues, go, table, setTable }: Props) {
                   <tr key={s.schoolId ?? "none"}>
                     <td>
                       {link(s, 1, s.name)}
-                      {marked.has(s.schoolId) && (
-                        <span className="u-warn">有提醒</span>
+                      {alerts.has(s.schoolId) ? (
+                        <small className="u-school-alert">
+                          {alerts.get(s.schoolId)}
+                        </small>
+                      ) : (
+                        <small className="usage-muted">
+                          {!s.schoolId
+                            ? "单列，不计入学校数"
+                            : s.calls
+                              ? "有 AI 调用"
+                              : s.reports
+                                ? "有报告申请"
+                                : s.activeUsers
+                                  ? "仅有账号活动"
+                                  : "暂无活动"}
+                        </small>
                       )}
                     </td>
                     {summary ? (
                       <>
-                        <td>{n(s.activeUsers)}</td>
-                        <td>
-                          <b>{n(s.calls)}</b>
+                        <td data-label={summaryHeaders[0]}>
+                          {n(s.activeUsers)}
                         </td>
-                        <td>
+                        <td data-label={summaryHeaders[1]}>
+                          <span className="u-volume">
+                            {peak > 0 && (
+                              <span aria-hidden className="u-track">
+                                <i
+                                  style={{
+                                    width: (s.calls / peak) * 100 + "%",
+                                  }}
+                                />
+                              </span>
+                            )}
+                            <b>{n(s.calls)}</b>
+                          </span>
+                        </td>
+                        <td data-label={summaryHeaders[2]}>
                           {n(s.returned)} / {n(s.failed)}
                         </td>
-                        <td>{percent(s.failed, s.calls)}</td>
-                        <td>
+                        <td
+                          data-label={summaryHeaders[3]}
+                          className={
+                            s.calls >= 100 && s.failed * 20 > s.calls
+                              ? "u-danger"
+                              : ""
+                          }
+                        >
+                          {percent(s.returned, s.calls)}
+                        </td>
+                        <td data-label={summaryHeaders[4]}>
                           {link(s, 2, n(s.reports) + " / " + n(s.drafted))}
                         </td>
-                        <td>{cny(s.cost)}</td>
-                        <td>{s.schoolId ? link(s, 2, "查看报告") : "—"}</td>
+                        <td data-label={summaryHeaders[5]}>
+                          <MeteredCost metric={s} />
+                        </td>
                       </>
                     ) : (
                       data.features.map((f) => {
@@ -212,11 +267,12 @@ export function Comparison({ data, issues, go, table, setTable }: Props) {
         </>
       )}
       <p className="usage-muted u-tip">
-        表内搜索和排序仅影响此表。
+        状态和排序仅影响此表。
         {showFailure
           ? "失败率下方显示失败次数 / 发送次数。"
           : "点击学校查看 AI 功能明细，点击报告数量追踪生成记录。"}
-        未关联学校的记录单列。
+        未关联记录计入总用量，单独列示。
+        {data.totals.unmetered > 0 ? " * 仅含已计量费用。" : ""}
       </p>
     </section>
   );

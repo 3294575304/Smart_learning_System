@@ -1,4 +1,6 @@
 "use client";
+import { courseMaterials } from "@/services/accreditation/course-scope";
+import { EvaluationBadge } from "@/components/accreditation/evaluation-status";
 
 import { assignedTeacherName, planCourseSource } from "@/services/accreditation/course-source";
 import { ObjectiveLink } from "./objective-detail";
@@ -7,24 +9,18 @@ import { batchReview } from "@/services/accreditation/batch-review";
 import { useMemo, useState } from "react";
 import {
   BookOpen,
-  CheckCircle2,
   Download,
   FileCheck2,
-  RotateCcw,
   Search,
   ShieldCheck,
 } from "lucide-react";
-import { adminConfirm, adminPrompt } from "@/components/ui/admin-dialog";
 import type { Cycle, State } from "@/services/accreditation/schemas";
 
 interface Props {
   state: State;
   cycle: Cycle;
-  currentUserId: string;
-  collegeManager: boolean;
   busy: boolean;
   onExportPlan: () => void;
-  onDecision: (approve: boolean, reason: string) => Promise<boolean>;
   onGoApprovalWizard: (step: "1" | "2" | "3" | "4" | "5") => void;
 }
 
@@ -41,8 +37,6 @@ const btnCls =
   "inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800 disabled:cursor-not-allowed disabled:opacity-40";
 const primaryBtn =
   "inline-flex items-center justify-center gap-1.5 rounded-xl bg-sky-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-40";
-const dangerBtn =
-  "inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40";
 
 const CATEGORY_LABEL: Record<"CORE" | "PRACTICE" | "PUBLIC", string> = {
   CORE: "本院核心课",
@@ -53,19 +47,13 @@ const CATEGORY_LABEL: Record<"CORE" | "PRACTICE" | "PUBLIC", string> = {
 export function CollegePlanReviewBoard({
   state,
   cycle,
-  currentUserId,
-  collegeManager,
   busy,
   onExportPlan,
-  onDecision,
   onGoApprovalWizard,
 }: Props) {
   const [subTab, setSubTab] = useState<"matrix" | "syllabus">("matrix");
   const [onlyIssues, setOnlyIssues] = useState(false);
   const [query, setQuery] = useState("");
-  const [reviewReason, setReviewReason] = useState(
-    `经核对 ${state.name}（${state.version}）指标点权重矩阵与课程大纲映射准确无误，准予通过。`,
-  );
 
   const badWeightPoints = useMemo(
     () =>
@@ -85,7 +73,7 @@ export function CollegePlanReviewBoard({
       ),
     [state.points],
   );
-  const syllabusCount=state.courses.filter(c=>c.syllabusTargets?.length).length;
+  const {syllabusCount,totalCourses}=courseMaterials(state,cycle);
  const mappings=useMemo(()=>inspectMappings(state),[state]);
  const invalid=useMemo(()=>new Set(mappings.filter(r=>!r.valid).map(r=>r.support)),[mappings]);
  const missingObjMappingCount=mappings.length-mappings.filter(r=>r.valid).length;
@@ -132,17 +120,15 @@ export function CollegePlanReviewBoard({
   );
 
   const batch = batchReview(state,cycle);
-  const planPending = !batch.report && batch.key==="PENDING";
-  const planApproved =
-    state.approval?.status === "已通过" && Boolean(state.approval.submittedBy);
 
   return (
     <div className="space-y-5">
       <section className="rounded-xl border border-slate-200 bg-white p-4 text-xs leading-5 text-slate-600">
-        <h2 className="text-base font-bold text-slate-900">{batch.identity}</h2>
-        <p className="mt-1">培养方案 · {batch.planLabel}　达成度报告{cycle.attainment?" V"+cycle.attainment.version:""} · {batch.reportLabel}</p>
-        {batch.reason ? <p className="mt-2 whitespace-pre-wrap break-words rounded-lg bg-amber-50 p-3 text-amber-900">{batch.subject}退回意见{cycle.attainment?.returnPoint && batch.report?" · 指标点 "+cycle.attainment.returnPoint:""}　{batch.reason}</p>
-          : planPending && batch.approval?.reason && <p className="mt-2 break-words">送审说明　{batch.approval.reason}</p>}
+        <h2 className="flex flex-wrap items-center gap-2 text-base font-bold text-slate-900">
+          {batch.identity}
+          <EvaluationBadge status="只读" />
+        </h2>
+        <p className="mt-1">培养方案由专业维护，学院可查阅方案、教学大纲和指标点支撑关系。</p>
       </section>
       {/* 1. 方案合规体检 4 卡 */}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -203,10 +189,10 @@ export function CollegePlanReviewBoard({
 
         <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
           <div className="text-xs font-semibold text-slate-500">
-            教学大纲齐备度
+            支撑课大纲齐备度
           </div>
           <div className="mt-1.5 text-xl font-extrabold text-sky-700 tabular-nums">
-            {syllabusCount} / {state.courses.length}
+            {syllabusCount} / {totalCourses}
           </div>
           <p className="mt-0.5 text-[11px] text-slate-500">
             有效 OBJ 映射 {mappings.length-missingObjMappingCount} / {mappings.length} 条
@@ -218,7 +204,7 @@ export function CollegePlanReviewBoard({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div
           role="tablist"
-          aria-label="培养方案审查子标签"
+          aria-label="培养方案详情子标签"
           className="inline-flex flex-wrap rounded-xl bg-slate-200/75 p-1"
         >
           <button
@@ -249,7 +235,7 @@ export function CollegePlanReviewBoard({
             }
           >
             <BookOpen className="size-3.5" />
-            ② 课程大纲与 OBJ 齐备性核对（{state.courses.length} 门）
+            ② 全部方案课程大纲与 OBJ 核对（{state.courses.length} 门）
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -265,10 +251,10 @@ export function CollegePlanReviewBoard({
           <button
             type="button"
             className={primaryBtn}
-            onClick={() => onGoApprovalWizard("1")}
+            onClick={() => onGoApprovalWizard("5")}
           >
             <ShieldCheck className="size-3.5" />
-            前往毕业要求达成度审核 →
+            {batch.key === "PENDING" ? "审核达成度报告" : "查看达成度报告"} →
           </button>
         </div>
       </div>
@@ -485,103 +471,6 @@ export function CollegePlanReviewBoard({
         </section>
       )}
 
-      {/* 4. 底部院级审定结论栏 */}
-      {planPending &&
-        collegeManager &&
-        (badWeightPoints.length > 0 || missingObjMappingCount > 0||unresolvedLevelCount>0) && (
-          <div className="rounded-xl border border-amber-300 bg-amber-50/90 px-4 py-3 text-xs text-amber-950">
-            <strong className="font-bold">
-              前置合规拦截提示：
-            </strong>
-            {badWeightPoints.length > 0
-              ? `存在 ${badWeightPoints.length} 个指标点权重和不为 1.00（${badWeightPoints.slice(0, 4).map((p) => p.id).join("、")}）；`
-              : ""}
-            {missingObjMappingCount > 0
-              ? `尚有 ${missingObjMappingCount} 处指标点—课程 OBJ 分配权重未核定；`
-              : ""}
-            {unresolvedLevelCount>0&&"支撑等级待核对 "+unresolvedLevelCount+" 处。"}请先退回专业修订，补齐后再送审。
-          </div>
-        )}
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-gradient-to-r from-slate-50 to-sky-50/70 p-4 shadow-xs">
-        {planPending && state.approval?.by===currentUserId ? <p>本人提交的方案须由其他院级管理员审核。</p> : planPending && collegeManager ? (
-          <>
-            <div className="flex min-w-[260px] flex-1 items-center gap-2.5">
-              <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
-                院级审核中
-              </span>
-              <input
-                type="text"
-                value={reviewReason}
-                onChange={(e) => setReviewReason(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-sky-500"
-                placeholder="填写院级审核意见…"
-              />
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                className={dangerBtn}
-                onClick={async () => {
-                  const reason = await adminPrompt({
-                    title: "退回培养方案修订",
-                    message: batch.identity,
-                    required: true,
-                    label: "退回理由与修改要求",
-                    inputType: "textarea",
-                    placeholder: "请填写具体修订要求…",
-                    confirmLabel: "确认退回",
-                  });
-                  if (reason?.trim()) void onDecision(false, reason.trim());
-                }}
-              >
-                <RotateCcw className="size-3.5" />
-                退回专业修订
-              </button>
-              <button
-                type="button"
-                disabled={busy || !!problemPoints.length}
-                className={primaryBtn}
-                onClick={async () => {
-                  const reason=reviewReason.trim() || "院级审核通过培养方案";
-                  if(await adminConfirm({title:"通过本批次培养方案？", message:batch.identity+"。"+reason, confirmLabel:"确认通过", focusCancel:true}))
-                    await onDecision(true,reason);
-                }}
-              >
-                <CheckCircle2 className="size-3.5" />
-                审核通过培养方案
-              </button>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-              <span
-                className={
-                  "rounded-full px-2.5 py-0.5 text-[11px] font-bold " +
-                  (planApproved
-                    ? "bg-emerald-100 text-emerald-800"
-                    : "bg-slate-200 text-slate-700")
-                }
-              >
-                培养方案 · {batch.planLabel}
-              </span>
-              {state.approval?.reason && !batch.reason && (
-                <span className="text-slate-500">
-                  说明：{state.approval.reason}
-                </span>
-              )}
-            </div>
-            <button
-              type="button"
-              className={btnCls}
-              onClick={() => onGoApprovalWizard(planApproved ? "5" : "1")}
-            >
-              前往毕业要求达成度审核 →
-            </button>
-          </>
-        )}
-      </section>
     </div>
   );
 }

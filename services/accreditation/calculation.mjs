@@ -94,10 +94,9 @@ export function evaluate(plan, cycleId) {
       points: ps.map((p) => p.id),
     };
   });
-  const approval = cycle.plan ? cycle.planApproval : plan.approval;
+  // 方案保存和旧方案审批都不代表达成度发布，发布前只提供试算值。
   const ready =
-    effective.confirmed &&
-    (!approval || approval.status === "已通过") &&
+    !!historical &&
     points.length > 0 &&
     requirements.every((r) => r.value !== null);
   return {
@@ -192,5 +191,5 @@ export function validatePlan(p) {
         (pt) => Math.abs(pt.supports.reduce((a, s) => a + s.weight, 0) - 1) > 1e-6,
       ))
   )
-    throw Error("定版前请确保每项毕业要求均有观测点且各观测点课程权重合计为 1.00");
+    throw Error("请确保每项毕业要求均有观测点且各观测点课程权重合计为 1.00");
 }

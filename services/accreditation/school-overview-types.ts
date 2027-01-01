@@ -1,5 +1,5 @@
+import { completionPercent } from "./course-scope";
 import { newestFirst, normalizedBatchName } from "./evaluation-cycles";
-import { planStatusLabel } from "@/services/accreditation/plan-status";
 import type { getFiveStepSummary } from "./five-step-summary";
 import type { Cycle, State } from "./schemas";
 
@@ -10,12 +10,12 @@ export type ComplianceSeverity = "BLOCKING" | "WARNING" | "GOVERNANCE";
 export type ComplianceKind =
   | "SYLLABUS_MISSING"
   | "REPORT_MISSING"
+  | "OPTIONAL_MATERIALS"
   | "REPORT_INVALID"
   | "MAPPING_INVALID"
   | "PLAN_MISSING"
   | "WEIGHT_SUM_INVALID"
   | "LEVEL_CHECK_REQUIRED"
-  | "PLAN_UNCONFIRMED"
   | "ATTAINMENT_BELOW_THRESHOLD"
   | "GRANT_VACANT"
   | "GRANT_EXPIRING"
@@ -101,8 +101,7 @@ export interface SchoolMajorOverview {
   version: string;
   source: string;
   threshold: number;
-  confirmed: boolean;
-  approvalStatus: string;
+  planStatus: string;
   managerIds: string[];
   managers: TeacherRef[];
   expires: string;
@@ -114,6 +113,7 @@ export interface SchoolMajorOverview {
   courseCount: number;
   blockingAnomalyCount: number;
   warningAnomalyCount: number;
+  ambiguousBatch?: boolean;
   cycles: SchoolMajorCycleSummary[];
   activeCycle: SchoolMajorCycleSummary | null;
   requirements: SchoolMajorRequirementSummary[];
@@ -156,6 +156,10 @@ export interface SchoolGovernanceOverview {
   totals: {
     collegeCount: number;
     majorCount: number;
+    missingCount: number;
+    publishedCount: number;
+    pendingReports: number;
+    returnedReports: number;
     teacherCount: number;
     grantSlotsTotal: number;
     grantSlotsFilled: number;
@@ -211,7 +215,6 @@ export function scanMajorComplianceAnomalies(input: {
   state: State;
   steps?: ReturnType<typeof getFiveStepSummary>;
   plan?: import("./schemas").Plan;
-  approvalStatus?: string;
   cycleId?: string;
   minimumAttainment: number | null;
 }): SchoolComplianceAnomaly[] {
@@ -225,13 +228,21 @@ export function scanMajorComplianceAnomalies(input: {
     minimumAttainment,
   } = input;
   const effPlan = input.plan ?? state;
-  const approvalStatus =
-    input.approvalStatus ?? state.approval?.status ?? "草稿";
   const anomalies: SchoolComplianceAnomaly[] = [];
 
   const steps = input.steps;
   const cycle = state.cycles.find((c) => c.id === cycleId);
   const key = JSON.stringify([workspaceId, cycleId]);
+  const optional = steps?.optionalMaterials;
+  if (optional?.length && steps?.planUploaded && cycle?.phase !== "历史补录") {
+    anomalies.push({
+      id:key+":optional", severity:"WARNING",kind:"OPTIONAL_MATERIALS",
+      collegeId,collegeName,workspaceId,majorName,cycleId,step:3,
+      title:majorName+" · "+optional.length+" 门非支撑课程材料不完整",
+      detail:"仅作提示，不影响送审和发布。"+optional.slice(0,4).map(r=>r.course+"缺少"+r.missing.join("、")).join("；")+(optional.length>4?"等。":"。"),
+      sourceLabel:effPlan.version+" · 非支撑课程",
+    });
+  }
   if (steps && !steps.reportPublished && cycle?.phase !== "历史补录") {
     const add = (
       kind: ComplianceKind,
@@ -335,7 +346,7 @@ export function scanMajorComplianceAnomalies(input: {
         pointId: pt.id,
         page: pt.page,
         title: `${majorName} · 指标点 ${pt.id} 权重合计 ${pct}%`,
-        detail: `原始培养方案该指标点下各支撑课程权重合计为 ${pct}%（与 100% 相差 ${diff}%）。系统已保留原始数据，阻断该专业正式发布，需专业端修订并经学院审核。`,
+        detail: `原始培养方案该指标点下各支撑课程权重合计为 ${pct}%（与 100% 相差 ${diff}%）。请专业管理员核对并修正权重后再提交达成度报告，原始数据已保留。`,
         sourceLabel: pt.page
           ? `${effPlan.version} 培养方案 · 第 ${pt.page} 页`
           : `${effPlan.version} 培养方案`,
@@ -385,25 +396,6 @@ export function scanMajorComplianceAnomalies(input: {
       title: `${majorName} · 毕业要求最低达成度 ${minimumAttainment.toFixed(3)} 未达标`,
       detail: `已发布结果需持续改进，不影响发布状态。最低达成度低于设定达标线（${effPlan.threshold.toFixed(2)}），建议校级发起持续改进督办并下钻核查薄弱指标点。`,
       sourceLabel: `${effPlan.version} · 达成度评价`,
-    });
-  }
-
-  if (
-    !effPlan.confirmed &&
-    !state.cycles.find((c) => c.id === cycleId)?.phase
-  ) {
-    anomalies.push({
-      id: `${key}:unconfirmed`,
-      severity: "WARNING",
-      kind: "PLAN_UNCONFIRMED",
-      collegeId,
-      collegeName,
-      workspaceId,
-      majorName,
-      cycleId,
-      title: `${majorName} · 评价资料待核对`,
-      detail: `当前方案审批状态为「${planStatusLabel(approvalStatus)}」，请核对权重、教师分配与 OBJ 映射后，提交毕业要求达成度审核。`,
-      sourceLabel: `${effPlan.version} 培养方案`,
     });
   }
 
@@ -477,9 +469,9 @@ export function schoolScopeTotals(
       (n, c) => n + (c.manualOrReportCourses ?? 0),
       0,
     ),
-    courseReportPercent: totalCourses
-      ? Math.round((100 * receivedCourses) / totalCourses)
-      : 0,
+    courseReportPercent: completionPercent(receivedCourses,totalCourses),
+    pendingReports: active.filter(c=>c.phase==="院级审核").length,
+    returnedReports: active.filter(c=>c.phase==="已退回").length,
     blockingAnomalyCount: anomalies.filter((a) => a.severity === "BLOCKING")
       .length,
     warningAnomalyCount: anomalies.filter((a) => a.severity === "WARNING")

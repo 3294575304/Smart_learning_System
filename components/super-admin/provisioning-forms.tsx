@@ -132,8 +132,16 @@ export function AdminForm({
 }: {
   entry: Extract<Dialog, { kind: "create" }>;
 }) {
-  const { schools, mutate, open, setMessage, setError, focusSchool } =
-    useDirectory();
+  const {
+    schools,
+    mutate,
+    open,
+    setMessage,
+    setError,
+    focusSchool,
+    all,
+    setAdminFilters,
+  } = useDirectory();
   const options = schools.filter((s) => !s.pausedAt);
   const [manual, setManual] = useState(false);
   const from = entry.from;
@@ -173,7 +181,17 @@ export function AdminForm({
       "POST",
       manualData?.data ?? values,
       (value, fresh) => {
-        focusSchool(value.school.id, fresh);
+        if (all) {
+          setAdminFilters((prev) => ({
+            ...prev,
+            schoolId: value.school.id,
+            keyword: "",
+            status: "全部",
+            page: 1,
+          }));
+        } else {
+          focusSchool(value.school.id, fresh, value.id);
+        }
         setMessage(
           value.displayName +
             " 的账号已创建，请将登录邮箱和初始密码单独交给本人。",

@@ -4,10 +4,30 @@ import { UsageDashboard } from "@/components/super-admin/usage/dashboard";
 import { listUsageSchools } from "@/services/super-admin/usage-schools";
 import { beijingDay } from "@/services/super-admin/usage-range";
 
-export default async function UsagePage() {
+export default async function UsagePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ schoolId?: string; tab?: string; region?: string }>;
+}) {
   const actor = await requirePageRole(Role.SUPER_ADMIN, {
     loginPath: "/admin-login",
   });
   const schools = await listUsageSchools(actor.id);
-  return <UsageDashboard schools={schools} today={beijingDay(new Date())} />;
+  const { schoolId, tab, region } = await searchParams;
+  const origin =
+    typeof region === "string" && /^(?:\d{6}|unlocated)$/.test(region)
+      ? region
+      : undefined;
+  const selected = schools.find((s) => s.id === schoolId)?.id;
+  return (
+    <UsageDashboard
+      key={JSON.stringify([schoolId, tab, origin])}
+      initialSchool={selected}
+      missingSchool={schoolId !== undefined && !selected}
+      region={origin}
+      initialTab={tab === "cost" ? 3 : 0}
+      schools={schools}
+      today={beijingDay(new Date())}
+    />
+  );
 }

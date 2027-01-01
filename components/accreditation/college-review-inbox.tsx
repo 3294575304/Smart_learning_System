@@ -1,4 +1,5 @@
 "use client";
+import { EvaluationBadge, StatusIcon } from "@/components/accreditation/evaluation-status";
 import { useState } from "react";
 import { ArrowRight, Inbox } from "lucide-react";
 import { archivePaused } from "@/services/accreditation/attainment-review";
@@ -12,15 +13,15 @@ type Task = {
   batch: string;
   name: string;
   version: string;
-  type: "培养方案" | "达成度报告" | "院务";
+  type: "达成度报告" | "院务";
   status: string;
   action: string;
-  target: "plan" | "approval" | "permissions";
+  target: "approval" | "permissions";
   returned?: boolean;
   reason?: string;
   point?: string;
   round?: number;
-  details?:string;
+  details?: string;
 };
 
 export function collegeTasks(data: Data, collegeId?: string) {
@@ -35,31 +36,25 @@ export function collegeTasks(data: Data, collegeId?: string) {
         batch: r.name,
         version: r.version,
       };
-      if (r.plan === "待审核" && r.phase === "采集中") {
-        result.push({
-          ...base,
-          type: "培养方案",
-          target: "plan",
-          status: "院级审核中",
-          action: "审核方案",
-        });
-      } else if (r.plan === "已退回" && r.phase === "采集中") {
-        result.push({
-          ...base,
-          type: "培养方案",
-          target: "plan",
-          status: "已退回 · 待修订",
-          returned: true,
-          reason: r.planReturn,
-          action: "查看意见",
-        });
-      }
       const report = {
         ...base,
         type: "达成度报告",
         target: "approval",
         round: r.reviewVersion,
-        details:r.steps?"大纲 "+r.steps.syllabusCount+"/"+r.steps.totalCourses+" · 报告 "+r.steps.reportCount+"/"+r.steps.totalCourses+" · OBJ 映射 "+r.steps.validMappingCount+"/"+r.steps.supportCount:undefined,
+        details: r.steps
+          ? "大纲 " +
+            r.steps.syllabusCount +
+            "/" +
+            r.steps.totalCourses +
+            " · 报告 " +
+            r.steps.reportCount +
+            "/" +
+            r.steps.totalCourses +
+            " · OBJ 映射 " +
+            r.steps.validMappingCount +
+            "/" +
+            r.steps.supportCount
+          : undefined,
       } as const;
       if (r.phase === "院级审核") {
         result.push({
@@ -119,7 +114,11 @@ const field =
 export function CollegeReviewInbox({
   tasks,
   open,
+  crossCount = 0,
+  crossInbox,
 }: {
+  crossCount?: number;
+  crossInbox?: React.ReactNode;
   tasks: Task[];
   open: (
     target: string,
@@ -131,7 +130,9 @@ export function CollegeReviewInbox({
   const [batch, setBatch] = useState("");
   const [major, setMajor] = useState("");
   const [kind, setKind] = useState("");
-  const [returned, setReturned] = useState(false);
+  const [view, setView] = useState<"pending" | "returned" | "cross">("pending");
+  const cross = view === "cross";
+  const returned = view === "returned";
   const byFilter = tasks.filter(
     (t) =>
       (!batch || batch === t.batch) &&
@@ -154,7 +155,7 @@ export function CollegeReviewInbox({
           <Inbox size={18} className="text-sky-700" />
           全院审核待办
         </h2>
-        <div className="flex flex-wrap gap-2">
+        <div className={cross ? "hidden" : "flex flex-wrap gap-2"}>
           <select
             aria-label="筛选待办批次"
             className={field}
@@ -194,7 +195,6 @@ export function CollegeReviewInbox({
             onChange={(e) => setKind(e.target.value)}
           >
             <option value="">全部类型</option>
-            <option>培养方案</option>
             <option>达成度报告</option>
             <option>院务</option>
           </select>
@@ -218,29 +218,55 @@ export function CollegeReviewInbox({
           <button
             type="button"
             key={String(flag)}
-            aria-pressed={returned === flag}
-            onClick={() => setReturned(flag)}
+            aria-pressed={!cross && returned === flag}
+            onClick={() => setView(flag ? "returned" : "pending")}
             className={
-              "rounded-lg px-3 py-1.5 text-xs font-semibold " +
-              (returned === flag
+              "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold " +
+              (!cross && returned === flag
                 ? "bg-sky-700 text-white"
                 : "bg-slate-100 text-slate-600 hover:bg-sky-50")
             }
           >
+            <StatusIcon status={flag ? "已退回" : "待我院处理"} selected={!cross && returned === flag} />
             {flag ? "已退回 · 等待专业处理" : "待我院处理"} {count(flag)}
           </button>
         ))}
+        <button
+          type="button"
+          aria-pressed={cross}
+          onClick={() => setView("cross")}
+          className={
+            "rounded-lg px-3 py-1.5 text-xs font-semibold " +
+            (cross
+              ? "bg-sky-700 text-white"
+              : "bg-slate-100 text-slate-600 hover:bg-sky-50 hover:text-sky-800")
+          }
+        >
+          跨院协作 {crossCount}
+        </button>
         <span className="ml-auto text-xs text-slate-500">
-          独立筛选，不受上方评价批次限制
+          {cross ? "所有批次的跨院申请" : "独立筛选，不受上方评价批次限制"}
         </span>
       </div>
-      <div className="max-h-[32rem] divide-y divide-slate-100 overflow-auto">
+      <div hidden={!cross}>
+        {crossCount ? (
+          crossInbox
+        ) : (
+          <p className="py-6 text-center text-sm text-slate-500">
+            暂无跨院协作申请
+          </p>
+        )}
+      </div>
+      <div
+        hidden={cross}
+        className="max-h-[32rem] divide-y divide-slate-100 overflow-auto"
+      >
         {!visible.length && (
           <p className="py-6 text-center text-sm text-slate-500">
             {returned ? "当前范围暂无已退回事项" : "当前范围暂无待处理事项"}
           </p>
         )}
-        {(["培养方案", "达成度报告", "院务"] as const).map((type) => {
+        {(["达成度报告", "院务"] as const).map((type) => {
           const rows = visible.filter((t) => t.type === type);
           return (
             rows.length > 0 && (
@@ -263,21 +289,18 @@ export function CollegeReviewInbox({
                           {t.version ? t.version + "培养方案" : "专业授权"}
                           {t.round ? " · 报告 V" + t.round : ""}
                         </p>
-                        {t.details&&<p className="mt-1 text-slate-600">{t.details}</p>}
+                        {t.details && (
+                          <p className="mt-1 text-slate-600">{t.details}</p>
+                        )}
                         {t.returned && (
-                          <p className="mt-1 line-clamp-2 break-words text-amber-800">
+                          <p className="mt-1 line-clamp-2 break-words text-rose-800">
                             {t.point ? "指标点 " + t.point + " · " : ""}
                             {t.reason || "查看退回详情"}
                           </p>
                         )}
                       </div>
-                      <span
-                        className={
-                          "min-w-28 font-semibold " +
-                          (t.returned ? "text-amber-800" : "text-sky-700")
-                        }
-                      >
-                        {t.status}
+                      <span className="min-w-28">
+                        <EvaluationBadge status={t.status} />
                       </span>
                       <button
                         type="button"
@@ -287,9 +310,7 @@ export function CollegeReviewInbox({
                             t.target,
                             t.workspace,
                             t.cycle,
-                            t.target === "plan"
-                              ? { view: "detail" }
-                              : t.target==="approval"?{step:"5"}:undefined,
+                            t.target === "approval" ? { step: "5" } : undefined,
                           )
                         }
                       >

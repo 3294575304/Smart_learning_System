@@ -45,36 +45,27 @@ test("同一版本的两个独立批次不继承当前批次的送审或退回�
     batchReview(state, a).identity,
     "2026级 · 软件工程 · 2023版培养方案",
   );
-  assert.equal(batchReview(state, a).canUnlock, true);
-  assert.equal(batchReview(state, b).key, "DRAFT");
-  assert.equal(batchReview(state, b).reason, undefined);
-  assert.equal(batchReview(state, b).canUnlock, false);
-  assert.equal(batchReview(state, c).key, "RETURNED");
-  assert.equal(batchReview(state, c).reason, "修订 2-1");
+  for (const row of [a, b, c, batch("2022")]) {
+    assert.equal(batchReview(state, row).key, "DRAFT");
+    assert.equal(batchReview(state, row).reason, undefined);
+  }
   assert.deepEqual([state, a, b, c], original);
 });
-test("共享旧方案仅在没有独立方案时继承审批，旧定版缺少送审凭据时提示核对", () => {
-  assert.equal(batchReview(state, batch("2022")).key, "PENDING");
-  const approved: State["approval"] = {
-    by: "college",
-    status: "已通过",
-    reason: "通过",
-  };
-  assert.equal(
-    batchReview(state, batch("2022", { plan, planApproval: approved })).key,
-    "RETURNED",
-  );
-  assert.equal(
-    batchReview(
-      state,
-      batch("2022", {
-        plan,
-        planApproval: { ...approved, submittedBy: "major" },
-      }),
-    ).key,
-    "APPROVED",
-  );
+test("旧版已通过方案不视作已发布，专业可直接继续评价", () => {
+  for (const submittedBy of ["major", undefined]) {
+    const current = batch("2026", {
+      plan,
+      planApproval: {
+        status: "已通过",
+        by: "college",
+        reason: "历史记录",
+        submittedBy,
+      },
+    });
+    assert.equal(batchReview(state, current).key, "DRAFT");
+  }
 });
+
 test("达成度审核及退回与方案审批分别处理，禁止用方案入口撤回报告", () => {
   const b = batch("2026", {
     plan,
@@ -87,8 +78,7 @@ test("达成度审核及退回与方案审批分别处理，禁止用方案入�
     },
   });
   assert.equal(batchReview(state, b).label, "待学院受理");
-  assert.equal(batchReview(state, b).canUnlock, false);
-  assert.equal(batchReview(state, b).report, true);
+  assert.equal(batchReview(state, b).key, "PENDING");
   const r = batchReview(state, {
     ...b,
     phase: "已退回",
@@ -96,7 +86,6 @@ test("达成度审核及退回与方案审批分别处理，禁止用方案入�
   });
   assert.equal(r.reason, "核对成绩");
   assert.equal(r.key, "RETURNED");
-  assert.equal(r.canUnlock, false);
 });
 test("历史批次使用发布时的快照和版本，始终只读", () => {
   const c = batch("2021", {
@@ -111,12 +100,10 @@ test("历史批次使用发布时的快照和版本，始终只读", () => {
     },
   });
   assert.equal(batchReview(state, c).plan.version, "2019版");
-  assert.equal(batchReview(state, c).approval, undefined);
   assert.equal(batchReview(state, c).key, "APPROVED");
   assert.equal(batchReview(state, { ...c, locked: true }).key, "LOCKED");
-  assert.equal(batchReview(state, { ...c, locked: true }).canUnlock, false);
   assert.equal(
-    batchReview(state, batch("2020", { phase: "历史补录" })).canUnlock,
-    false,
+    batchReview(state, batch("2020", { phase: "历史补录" })).key,
+    "LOCKED",
   );
 });

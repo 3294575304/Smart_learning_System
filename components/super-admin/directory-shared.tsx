@@ -68,13 +68,17 @@ export function Pager({
   page,
   totalPages,
   go,
+  label = "分页",
+  showSingle = false,
 }: {
   page: number;
   totalPages: number;
   go: (page: number) => void;
+  label?: string;
+  showSingle?: boolean;
 }) {
-  return totalPages > 1 ? (
-    <nav className="z-pager" aria-label="分页">
+  return showSingle || totalPages > 1 ? (
+    <nav className="z-pager" aria-label={label}>
       <button
         className="z-link"
         disabled={page <= 1}
@@ -83,7 +87,7 @@ export function Pager({
         <ChevronLeft />
         上一页
       </button>
-      <span>
+      <span aria-live="polite" aria-atomic="true">
         {page} / {totalPages}
       </span>
       <button
@@ -99,10 +103,10 @@ export function Pager({
 }
 export function PasswordControls({
   admin: a,
-  compact = false,
+  display = "full",
 }: {
   admin: Admin;
-  compact?: boolean;
+  display?: "full" | "status" | "reset";
 }) {
   const { lookup, open, busy, secret } = useDirectory();
   const school = lookup.get(a.schoolId ?? "");
@@ -116,37 +120,48 @@ export function PasswordControls({
         : "待修改临时密码"
       : label + "未留存"
     : "本人已改密";
+  const badge = (
+    <span className={a.mustChangePassword ? "pw-state pending" : "pw-state"}>
+      {a.mustChangePassword ? <KeyRound /> : <ShieldCheck />}
+      {state}
+    </span>
+  );
+  const viewButton = reveal && (
+    <button
+      type="button"
+      className="z-link"
+      aria-label={
+        display === "status" ? "查看" + a.displayName + "的" + label : undefined
+      }
+      disabled={busy}
+      onClick={() => void secret(a)}
+    >
+      <Eye />
+      查看{label}
+    </button>
+  );
+  const resetButton = (
+    <button
+      type="button"
+      className="z-link"
+      aria-label={
+        display === "reset" ? "重置" + a.displayName + "的密码" : undefined
+      }
+      disabled={busy}
+      onClick={() => open({ kind: "reset", admin: a })}
+    >
+      {display === "full" && <RotateCcw />}
+      重置密码
+    </button>
+  );
+  if (display === "status") return viewButton || badge;
+  if (display === "reset") return resetButton;
   return (
-    <div className={compact ? "sd-inline" : "pw-strip"}>
-      {(!compact || !reveal) && (
-        <span
-          className={a.mustChangePassword ? "pw-state pending" : "pw-state"}
-        >
-          {a.mustChangePassword ? <KeyRound /> : <ShieldCheck />}
-          {state}
-        </span>
-      )}
+    <div className="pw-strip">
+      {badge}
       <div className="pw-tools">
-        {reveal && (
-          <button
-            type="button"
-            className="z-link"
-            disabled={busy}
-            onClick={() => void secret(a)}
-          >
-            <Eye />
-            查看{label}
-          </button>
-        )}
-        <button
-          type="button"
-          className="z-link"
-          disabled={busy}
-          onClick={() => open({ kind: "reset", admin: a })}
-        >
-          <RotateCcw />
-          重置密码
-        </button>
+        {viewButton}
+        {resetButton}
       </div>
     </div>
   );

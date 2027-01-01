@@ -155,6 +155,19 @@ type MappingRow = Pick<ComparisonRow, "left" | "right"> & {
   kind: ComparisonRow["kind"] | "single";
 };
 
+// 并排展示已有分数与计算差值分开处理。待核对和拆分项不能借用另一届的分数。
+export function comparisonBarValue(row: MappingRow | undefined) {
+  if (
+    !row ||
+    (row.kind !== "direct" && row.kind !== "refer") ||
+    row.left.length !== 1 ||
+    row.right.length !== 1
+  )
+    return null;
+  const value = row.right[0].value;
+  return Number.isFinite(value) ? value : null;
+}
+
 export function reservedRequirements(rows: MappingRow[], current: MappingRow) {
   return new Set(
     rows

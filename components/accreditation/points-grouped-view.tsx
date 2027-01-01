@@ -1,4 +1,5 @@
 "use client";
+import { EvaluationBadge } from "./evaluation-status";
 
 import { useMemo, useState } from "react";
 import {
@@ -26,10 +27,8 @@ export function PointsGroupedView({
   disabled,
   onSavePoint,
   onEditFullPlan,
-  onLockedEdit,
   returnPoint,
 }: {
-  onLockedEdit?: () => void;
   returnPoint?: string;
   state: Plan;
   busy: boolean;
@@ -167,7 +166,7 @@ export function PointsGroupedView({
             <button
               type="button"
               disabled={disabled}
-              onClick={onLockedEdit ?? onEditFullPlan}
+              onClick={onEditFullPlan}
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-sky-300 hover:bg-sky-50 disabled:opacity-40"
             >
               <SlidersHorizontal className="size-3.5" />
@@ -324,7 +323,7 @@ export function PointsGroupedView({
                     key={p.id}
                     className={
                       "grid gap-4 px-5 py-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_auto] lg:items-start " +
-                      (p.id===returnPoint ? "bg-amber-50/70" : bad ? "bg-rose-50/30" : "hover:bg-slate-50/50")
+                      (p.id===returnPoint ? "bg-rose-50/70" : bad ? "bg-rose-50/30" : "hover:bg-slate-50/50")
                     }
                   >
                     {/* 观测点编号与描述 */}
@@ -333,7 +332,7 @@ export function PointsGroupedView({
                         <span className="rounded-md bg-sky-50 px-2 py-0.5 font-mono text-xs font-extrabold text-sky-800 ring-1 ring-sky-200/80">
                           {p.id}
                         </span>
-                        {p.id===returnPoint && <span className="text-xs font-semibold text-amber-800">院级退回待核对</span>}
+                        {p.id === returnPoint && <EvaluationBadge status="已退回" compact>院级退回待核对</EvaluationBadge>}
                         {p.page && (
                           <span className="text-[11px] text-slate-400">
                             原文 P{p.page}
@@ -410,17 +409,12 @@ export function PointsGroupedView({
                       >
                         合计 {Number(sum.toPrecision(12))} {bad ? "· 异常" : "✓"}
                       </span>
-                      {onLockedEdit ? (
-                        <button type="button" disabled={busy || disabled} onClick={onLockedEdit}
-                          className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-sky-700 hover:bg-sky-50">
-                          查看锁定原因
-                        </button>
-                      ) : <IncrementalPointEditor
+                      <IncrementalPointEditor
                         point={p}
                         busy={busy}
                         disabled={disabled}
                         onSavePoint={onSavePoint}
-                      />}
+                      />
                     </div>
                   </div>
                 );

@@ -8,6 +8,8 @@ export interface ShowcaseSchool {
   joinedAt: string;
   teacherCount: number;
   studentCount: number;
+  paused?: boolean;
+  hasAdmin?: boolean;
 }
 
 export function buildSchoolDistribution(schools: ShowcaseSchool[]) {
@@ -34,6 +36,10 @@ export function buildSchoolDistribution(schools: ShowcaseSchool[]) {
     provinces,
     unlocated,
     totalSchools: unique.length,
+    boundSchools: unique.filter((s) => s.hasAdmin).length,
+    pausedSchools: unique.filter((s) => s.paused).length,
+    totalTeachers: unique.reduce((n, s) => n + s.teacherCount, 0),
+    totalStudents: unique.reduce((n, s) => n + s.studentCount, 0),
     coveredProvinces: ranking.length,
     totalLearners: unique.reduce(
       (sum, school) => sum + school.teacherCount + school.studentCount,

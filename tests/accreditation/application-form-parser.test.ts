@@ -143,7 +143,7 @@ test("带权重版《工程教育认证申请书（表5）》可反算原始达�
     {
       ...validatedPlan,
       confirmed: true,
-      cycles: [{ id: "c1", name: "2026届", scores, submitted, locked: false }],
+      cycles: [{ id: "c1", name: "2026届", scores, submitted, locked: false, phase: "已发布" }],
     },
     "c1",
   );

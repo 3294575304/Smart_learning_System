@@ -1,6 +1,8 @@
 "use client";
+import { completionPercent } from "@/services/accreditation/course-scope";
 import { batchReview } from "@/services/accreditation/batch-review";
 import { ReviewBadge } from "./batch-review-dialog";
+import { EvaluationBadge } from "./evaluation-status";
 import { CourseResults } from "./course-results";
 import { courseSnapshotRows } from "@/services/accreditation/course-snapshot";
 import type { Report } from "@/services/accreditation/calculation.mjs";
@@ -93,7 +95,7 @@ export function InstancesBoard({
   busy: boolean;
   onNavigateCourses: (cycleId: string) => void;
   onNavigateOverview: (cycleId: string) => void;
-  onEvaluation?: (cycle: Cycle, history?: boolean) => void;
+  onEvaluation?: (cycle: Cycle) => void;
   onImportHistoricalCycle?: (payload: {
     name: string;
     planVersion?: string;
@@ -181,10 +183,9 @@ export function InstancesBoard({
     return [...state.cycles].sort(newestFirst).map((c) => {
       const cyclePlan = c.snapshot?.plan ?? resolveCyclePlan(state, c);
       const blank = awaitingPlan(cyclePlan) && c.phase !== "历史补录";
-      const submittedCount = blank ? 0 : courseProgress(cyclePlan, c).received;
-      const pct = cyclePlan.courses.length
-        ? Math.round((submittedCount / cyclePlan.courses.length) * 100)
-        : 0;
+      const progress = courseProgress(cyclePlan,c);
+      const submittedCount = blank ? 0 : progress.received;
+      const pct = completionPercent(submittedCount,progress.total);
       let rep = c.archivedReport;
       if (!rep) {
         try {
@@ -214,7 +215,7 @@ export function InstancesBoard({
         cyclePlan,
         submittedCount,
         blank,
-        totalCourses: blank ? 0 : cyclePlan.courses.length,
+        totalCourses: blank ? 0 : progress.total,
         totalPoints: blank ? 0 : cyclePlan.points.length,
         totalReqs: blank
           ? 0
@@ -432,7 +433,7 @@ export function InstancesBoard({
                               type="button"
                               disabled={busy || historical}
                               aria-haspopup={readOnly ? "dialog" : undefined}
-                              onClick={() => onEvaluation(cycle, readOnly)}
+                              onClick={() => readOnly ? onReview(cycle) : onEvaluation(cycle)}
                               title={
                                 historical ? "历史补录没有审核记录" : undefined
                               }
@@ -536,10 +537,7 @@ export function InstancesBoard({
         busy={busy}
         size="xl"
         badge={
-          <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
-            <History className="size-3" />
-            历史归档快照直录
-          </span>
+          <EvaluationBadge status="历史补录">历史归档快照直录</EvaluationBadge>
         }
         title={`补录「${state.name}」历史归档届次`}
         description="上传往年培养方案或达成度 CSV，也可以直接填写当年的毕业要求达成度。保存后冻结为历史归档快照，可在「历届对比与持续改进」中查看。"

@@ -141,7 +141,11 @@ export function QuestionFilters({
     query.defaultObjectiveKind,
     query.objectiveCode,
   ].filter(Boolean).length;
-  const [advancedOpen, setAdvancedOpen] = useState(advancedFilterCount > 0);
+  const hasAdvancedFilters = advancedFilterCount > 0;
+  const [advancedOpen, setAdvancedOpen] = useState(hasAdvancedFilters);
+  useEffect(() => {
+    if (hasAdvancedFilters) setAdvancedOpen(true);
+  }, [hasAdvancedFilters]);
   const advancedId = useId();
   const hasFilters = Boolean(
     keyword.trim() ||
@@ -235,6 +239,7 @@ export function QuestionFilters({
   }
 
   function resetAll() {
+    setAdvancedOpen(false);
     navigate();
   }
 
@@ -269,6 +274,11 @@ export function QuestionFilters({
                 count: typeCounts?.FILL_BLANK ?? null,
               },
               {
+                value: "SHORT_ANSWER",
+                label: "简答",
+                count: typeCounts?.SHORT_ANSWER ?? null,
+              },
+              {
                 value: "PYTHON_PROGRAMMING",
                 label: "编程",
                 count: typeCounts?.PYTHON_PROGRAMMING ?? null,
@@ -279,9 +289,9 @@ export function QuestionFilters({
             value={activeType}
           />
 
-          <div className="ms-auto flex flex-1 flex-wrap items-center justify-end gap-2">
+          <div className="ms-auto flex min-w-[min(100%,29rem)] flex-1 flex-wrap items-center justify-end gap-2">
             <form
-              className="tt-search w-full sm:w-60 sm:flex-none"
+              className="tt-search min-w-[min(100%,14rem)]! basis-full! sm:basis-60!"
               onSubmit={submitSearch}
               role="search"
             >
@@ -379,6 +389,7 @@ export function QuestionFilters({
         <div
           id={advancedId}
           aria-hidden={!advancedOpen}
+          inert={!advancedOpen}
           className={`grid transition-[grid-template-rows,opacity] duration-250 ease-out motion-reduce:transition-none ${
             advancedOpen
               ? "grid-rows-[1fr] opacity-100"
@@ -388,100 +399,103 @@ export function QuestionFilters({
           <div className="overflow-hidden">
             <div className="tt-fbar-extra">
               <div className="grid max-w-5xl gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <label className="space-y-1">
-              <span className="text-xs font-medium text-slate-600">
-                题目来源
-              </span>
-              <select
-                aria-label="题目来源"
-                className="w-full rounded-md border px-3 py-2"
-                value={optimistic.origin ?? query.origin ?? ""}
-                onChange={(event) => update("origin", event.target.value)}
-              >
-                <option value="">全部来源</option>
-                <option value="AI">AI 生成与辅助</option>
-                <option value="MANUAL">非 AI 生成</option>
-              </select>
-            </label>
-            <label className="space-y-1">
-              <span className="text-xs font-medium text-slate-600">
-                题目状态
-              </span>
-              <select
-                aria-label="题目状态"
-                className="w-full rounded-md border px-3 py-2"
-                value={effectiveStatus}
-                onChange={(event) => update("status", event.target.value)}
-              >
-                <option value="">全部状态</option>
-                <option value="ACTIVE">使用中</option>
-                <option value="DRAFT">草稿 · 待配置</option>
-              </select>
-            </label>
-            <label className="space-y-1">
-              <span className="text-xs font-medium text-slate-600">
-                课程知识点
-              </span>
-              <select
-                className="w-full rounded-md border px-3 py-2"
-                value={effectiveConceptId}
-                disabled={!selectedCourse?.concepts.length}
-                onChange={(event) =>
-                  update("courseConceptId", event.target.value)
-                }
-              >
-                <option value="">
-                  {!query.courseId
-                    ? "请先选择课程"
-                    : !selectedCourse?.concepts.length
-                      ? "暂无正式知识点"
-                      : "该课程全部知识点"}
-                </option>
-                {[...conceptGroups].map(([chapter, concepts]) => (
-                  <optgroup key={chapter} label={chapter}>
-                    {concepts.map((concept) => (
-                      <option key={concept.conceptId} value={concept.conceptId}>
-                        {concept.code} · {concept.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
-            <label className="space-y-1">
-              <span className="text-xs font-medium text-slate-600">
-                课程目标
-              </span>
-              {selectedCourse?.objectives.length ? (
-                <select
-                  className="w-full rounded-md border px-3 py-2"
-                  value={effectiveObjectiveCode}
-                  onChange={(event) =>
-                    update("objectiveCode", event.target.value)
-                  }
-                >
-                  <option value="">全部课程目标</option>
-                  {selectedCourse.objectives.map((objective) => (
-                    <option key={objective.code} value={objective.code}>
-                      {objective.code} · {objective.title}
+                <label className="space-y-1">
+                  <span className="text-xs font-medium text-slate-600">
+                    题目来源
+                  </span>
+                  <select
+                    aria-label="题目来源"
+                    className="w-full rounded-md border px-3 py-2"
+                    value={optimistic.origin ?? query.origin ?? ""}
+                    onChange={(event) => update("origin", event.target.value)}
+                  >
+                    <option value="">全部来源</option>
+                    <option value="AI">AI 生成与辅助</option>
+                    <option value="MANUAL">非 AI 生成</option>
+                  </select>
+                </label>
+                <label className="space-y-1">
+                  <span className="text-xs font-medium text-slate-600">
+                    题目状态
+                  </span>
+                  <select
+                    aria-label="题目状态"
+                    className="w-full rounded-md border px-3 py-2"
+                    value={effectiveStatus}
+                    onChange={(event) => update("status", event.target.value)}
+                  >
+                    <option value="">全部状态</option>
+                    <option value="ACTIVE">使用中</option>
+                    <option value="DRAFT">草稿 · 待配置</option>
+                  </select>
+                </label>
+                <label className="space-y-1">
+                  <span className="text-xs font-medium text-slate-600">
+                    课程知识点
+                  </span>
+                  <select
+                    className="w-full rounded-md border px-3 py-2"
+                    value={effectiveConceptId}
+                    disabled={!selectedCourse?.concepts.length}
+                    onChange={(event) =>
+                      update("courseConceptId", event.target.value)
+                    }
+                  >
+                    <option value="">
+                      {!query.courseId
+                        ? "请先选择课程"
+                        : !selectedCourse?.concepts.length
+                          ? "暂无正式知识点"
+                          : "该课程全部知识点"}
                     </option>
-                  ))}
-                </select>
-              ) : (
-                <select
-                  className="w-full rounded-md border px-3 py-2"
-                  value={effectiveObjectiveKind}
-                  onChange={(event) =>
-                    update("defaultObjectiveKind", event.target.value)
-                  }
-                >
-                  <option value="">全部类型</option>
-                  <option value="KNOWLEDGE">1 · 知识</option>
-                  <option value="ABILITY">2 · 能力</option>
-                  <option value="LITERACY">3 · 素养</option>
-                </select>
-              )}
-            </label>
+                    {[...conceptGroups].map(([chapter, concepts]) => (
+                      <optgroup key={chapter} label={chapter}>
+                        {concepts.map((concept) => (
+                          <option
+                            key={concept.conceptId}
+                            value={concept.conceptId}
+                          >
+                            {concept.code} · {concept.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </label>
+                <label className="space-y-1">
+                  <span className="text-xs font-medium text-slate-600">
+                    课程目标
+                  </span>
+                  {selectedCourse?.objectives.length ? (
+                    <select
+                      className="w-full rounded-md border px-3 py-2"
+                      value={effectiveObjectiveCode}
+                      onChange={(event) =>
+                        update("objectiveCode", event.target.value)
+                      }
+                    >
+                      <option value="">全部课程目标</option>
+                      {selectedCourse.objectives.map((objective) => (
+                        <option key={objective.code} value={objective.code}>
+                          {objective.code} · {objective.title}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <select
+                      className="w-full rounded-md border px-3 py-2"
+                      value={effectiveObjectiveKind}
+                      onChange={(event) =>
+                        update("defaultObjectiveKind", event.target.value)
+                      }
+                    >
+                      <option value="">全部类型</option>
+                      <option value="KNOWLEDGE">1 · 知识</option>
+                      <option value="ABILITY">2 · 能力</option>
+                      <option value="LITERACY">3 · 素养</option>
+                    </select>
+                  )}
+                </label>
               </div>
             </div>
           </div>

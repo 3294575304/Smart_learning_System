@@ -8,6 +8,8 @@ import {
 } from "lucide-react";
 import { useId, useMemo, useRef, useState } from "react";
 import type { UsageSchoolChoice } from "@/services/super-admin/usage-schools";
+import { AdminModal } from "@/components/ui/admin-modal";
+import { recentDays } from "@/services/super-admin/usage-range";
 import type { UsageRange } from "@/services/super-admin/usage-range";
 
 const normalize = (text: string) =>
@@ -193,14 +195,7 @@ export function SchoolPicker({
 }
 
 type Period = Pick<UsageRange, "from" | "to">;
-export function recentDays(today: string, count: number) {
-  return {
-    from: new Date(Date.parse(today) - (count - 1) * 86400000)
-      .toISOString()
-      .slice(0, 10),
-    to: today,
-  };
-}
+export { recentDays } from "@/services/super-admin/usage-range";
 export function DateFilter({
   today,
   value,
@@ -252,57 +247,65 @@ export function DateFilter({
         </button>
       )}
       {draft && (
-        <form
-          className="u-options u-date-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (valid) {
-              onChange(draft);
-              setDraft(null);
-            }
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setDraft(null);
-          }}
+        <AdminModal
+          open
+          title="自定义统计日期"
+          description="按北京时间自然日统计，最多连续 31 天。"
+          size="md"
+          onClose={() => setDraft(null)}
         >
-          <label>
-            开始日期
-            <input
-              type="date"
-              required
-              min="2000-01-01"
-              max={today}
-              value={draft.from}
-              onChange={(e) => setDraft({ ...draft, from: e.target.value })}
-            />
-          </label>
-          <label>
-            结束日期
-            <input
-              type="date"
-              required
-              min={draft.from}
-              max={today}
-              value={draft.to}
-              onChange={(e) => setDraft({ ...draft, to: e.target.value })}
-            />
-          </label>
-          <div className={valid ? "usage-muted" : "u-danger"}>
-            可选截至今天的连续 1–31 天
-          </div>
-          <div className="u-inline">
-            <button
-              type="button"
-              className="u-btn"
-              onClick={() => setDraft(null)}
-            >
-              取消
-            </button>
-            <button className="u-btn" type="submit" disabled={!valid}>
-              应用日期
-            </button>
-          </div>
-        </form>
+          <form
+            className="usage-dashboard u-date-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (valid) {
+                onChange(draft);
+                setDraft(null);
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setDraft(null);
+            }}
+          >
+            <label>
+              开始日期
+              <input
+                type="date"
+                required
+                min="2000-01-01"
+                max={today}
+                value={draft.from}
+                onChange={(e) => setDraft({ ...draft, from: e.target.value })}
+              />
+            </label>
+            <label>
+              结束日期
+              <input
+                type="date"
+                required
+                min={draft.from}
+                max={today}
+                value={draft.to}
+                onChange={(e) => setDraft({ ...draft, to: e.target.value })}
+              />
+            </label>
+            <div className={valid ? "usage-muted" : "u-danger"}>
+              可选截至今天的连续 1–31 天
+            </div>
+            <div className="u-inline">
+              <button
+                type="button"
+                className="u-btn"
+                onClick={() => setDraft(null)}
+              >
+                取消
+              </button>
+              <button className="u-btn" type="submit" disabled={!valid}>
+                应用日期
+              </button>
+            </div>
+          </form>
+        </AdminModal>
       )}
     </div>
   );

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-test("Windows local tasks only start and stop through explicit commands", async () => {
+test("Windows tasks require manual startup and only the background worker retries on failure", async () => {
   const installer = await readFile(
     new URL(
       "../../deploy/windows-local/install-local-deployment.ps1",
@@ -18,8 +18,29 @@ test("Windows local tasks only start and stop through explicit commands", async 
   assert.match(installer, /-DontStopOnIdleEnd/u);
   assert.match(installer, /-DontStopIfGoingOnBatteries/u);
   assert.match(installer, /-MultipleInstances IgnoreNew/u);
-  assert.doesNotMatch(installer, /New-ScheduledTaskTrigger/u);
-  assert.doesNotMatch(installer, /-RestartCount/u);
+  assert.doesNotMatch(
+    installer,
+    /New-ScheduledTaskTrigger|(?:^|\s)-Trigger\b/imu,
+  );
+  const retryBranch = installer.match(
+    /if \(\$definition\.Name -eq "Zhixue-Background-Worker"\) \{([^{}]+)\} else \{([^{}]+)\}/u,
+  );
+  assert.ok(
+    retryBranch,
+    "only the background worker may use recovery settings",
+  );
+  const [branch, worker, otherTasks] = retryBranch;
+  assert.match(
+    worker,
+    /-RestartCount 999 -RestartInterval \(New-TimeSpan -Minutes 1\)/u,
+  );
+  assert.match(worker, /New-ScheduledTask .*-Settings \$workerSettings\b/u);
+  assert.match(otherTasks, /New-ScheduledTask .*-Settings \$settings\b/u);
+  assert.doesNotMatch(
+    installer.replace(branch, otherTasks),
+    /-RestartCount|-RestartInterval/iu,
+  );
+  assert.match(deploymentGuide, /无开机、登录或定时触发器/u);
   assert.match(deploymentGuide, /stop-all\.ps1.*已从 Git 跟踪中移除/u);
   assert.match(deploymentGuide, /Windows 任务计划程序中手动停止/u);
 });

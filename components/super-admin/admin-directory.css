@@ -1,0 +1,648 @@
+.school-desk .sd-all {
+  --ad-line: 66px;
+  --ad-view: 6;
+  --ad-head: 38px;
+  --ad-cell: 6px;
+  --ad-pad: 18px;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--z-paper);
+  border-radius: 13px;
+}
+.school-desk .sd-all .ad-states {
+  display: flex;
+  gap: clamp(12px, 2.6cqi, 28px);
+  align-items: stretch;
+  padding-inline: var(--ad-pad);
+  border-bottom: 1px solid var(--z-border);
+}
+.school-desk .sd-all .ad-tab {
+  position: relative;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--z-sub);
+  padding: 14px 0;
+  gap: 7px;
+  font-size: 13px;
+  white-space: nowrap;
+  line-height: 21px;
+}
+.school-desk .sd-all .ad-tab span {
+  min-width: 21px;
+  background: var(--z-page);
+  border-radius: 6px;
+  line-height: 20px;
+  font-size: 12px;
+  padding: 0 6px;
+  font-weight: 500;
+  color: var(--z-sub);
+}
+.school-desk .sd-all .ad-tab[aria-pressed="true"] {
+  font-weight: 650;
+  color: var(--z-accent);
+}
+.school-desk .sd-all .ad-tab[aria-pressed="true"] span {
+  color: var(--z-accent);
+  background: var(--z-soft);
+  font-weight: 650;
+}
+.school-desk .sd-all .ad-tab[aria-pressed="true"]:after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  inset-inline: 0;
+  height: 3px;
+  background: var(--z-fill);
+  border-radius: 2px 2px 0 0;
+}
+.school-desk .sd-all .ad-tab:enabled:hover {
+  color: var(--z-accent);
+  background: transparent;
+}
+.school-desk .sd-all .ad-filters {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  padding: 14px var(--ad-pad);
+  grid-template-columns: minmax(210px, 36%) minmax(152px, 24%) auto 1fr;
+}
+.school-desk .sd-all .ad-filters select,
+.school-desk .sd-all .ad-filters input {
+  border-color: var(--z-border);
+  border-radius: 8px;
+  min-width: 0;
+}
+.school-desk .sd-all .ad-filters select {
+  padding-inline: 10px 4px;
+  text-overflow: ellipsis;
+}
+.school-desk .sd-all .ad-filters input {
+  padding-inline-start: 35px;
+}
+.school-desk .sd-all .ad-filters .z-search {
+  grid-column: auto;
+  min-width: 0;
+}
+.school-desk .sd-all .ad-filters .z-link {
+  font-size: 13px;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.school-desk .sd-all .ad-clear {
+  color: var(--z-sub);
+}
+.school-desk .sd-all .ad-clear:enabled:hover {
+  color: var(--z-accent);
+}
+.school-desk .sd-all .ad-history {
+  justify-self: end;
+}
+/* Keep the workspace's select and table defaults from overriding this layout. */
+@container (width > 660px) {
+  #dashboard-main .school-desk .sd-all .ad-filters select.ad-state {
+    display: none;
+  }
+}
+.school-desk .sd-all .ad-rows {
+  min-width: 0;
+  position: relative;
+  overflow: auto;
+  overscroll-behavior-y: contain;
+  block-size: calc(var(--ad-head) + var(--ad-line) * var(--ad-view));
+  scroll-padding-block: calc(var(--ad-head) + 5px) 6px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--z-line) var(--z-paper);
+}
+.school-desk .sd-all .ad-table {
+  width: 100%;
+  border-spacing: 0;
+  table-layout: fixed;
+  border-collapse: separate;
+  font-size: 13px;
+  text-align: start;
+  line-height: 1.45;
+}
+.school-desk .sd-all .ad-table .ad-person-col {
+  width: 25%;
+}
+.school-desk .sd-all .ad-table .ad-status-col {
+  width: 12%;
+}
+.school-desk .sd-all .ad-table .ad-login-col {
+  width: 13%;
+}
+.school-desk .sd-all .ad-table .ad-pw-col {
+  width: 14%;
+}
+.school-desk .sd-all .ad-table .ad-ops-col {
+  width: 166px;
+}
+#dashboard-main .school-desk .sd-all .ad-table :is(td, th) {
+  padding-block: var(--ad-cell);
+}
+.school-desk .sd-all .ad-table :is(td, th) {
+  padding-inline: 7px;
+  text-align: start;
+  vertical-align: middle;
+}
+.school-desk .sd-all .ad-table :is(td, th):first-child {
+  padding-inline-start: var(--ad-pad);
+}
+.school-desk .sd-all .ad-table :is(td, th):last-child {
+  padding-inline-end: var(--ad-pad);
+}
+.school-desk .sd-all .ad-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: var(--ad-head);
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--z-sub);
+  background: var(--z-page);
+  border-block: 1px solid var(--z-border);
+}
+.school-desk .sd-all .ad-table td {
+  height: var(--ad-line);
+  border-bottom: 1px solid var(--z-border);
+}
+.school-desk .sd-all .ad-table tr:last-child td {
+  border-bottom-color: transparent;
+}
+.school-desk .sd-all .ad-table tr:is(:hover, :focus-within) td {
+  background: color-mix(in srgb, var(--z-soft) 42%, var(--z-paper));
+}
+.school-desk .sd-all .ad-table .ad-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.school-desk .sd-all .ad-person .cx-avatar {
+  width: 34px;
+  height: 34px;
+  font-size: 15px;
+  flex: none;
+}
+.school-desk .sd-all .ad-person [data-tone="1"] {
+  background: light-dark(#e4f5f1, #183c37);
+  color: light-dark(#13776a, #78dcca);
+}
+.school-desk .sd-all .ad-person [data-tone="2"] {
+  background: light-dark(#efedfc, #302e51);
+  color: light-dark(#6356ac, #c7bbfa);
+}
+.school-desk .sd-all .ad-person [data-tone="3"] {
+  background: light-dark(#fdf1de, #443224);
+  color: var(--z-amber);
+}
+.school-desk .sd-all .ad-id {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  justify-items: start;
+}
+.school-desk .sd-all .ad-table .ad-name {
+  font-size: 14px;
+  color: var(--z-ink);
+  font-weight: 620;
+  text-align: start;
+  min-height: 0;
+  padding: 0;
+}
+.school-desk .sd-all .ad-table .ad-name:hover,
+.school-desk .sd-all .ad-table .ad-campus:hover {
+  color: var(--z-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.school-desk .sd-all .ad-email,
+.school-desk .sd-all .ad-never,
+.school-desk .sd-all .ad-clock {
+  color: var(--z-sub);
+  font-size: 12px;
+}
+.school-desk .sd-all .ad-email {
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.school-desk .sd-all .ad-table .ad-campus {
+  font-size: 13px;
+  text-align: start;
+  padding-inline: 0;
+  justify-content: flex-start;
+  line-height: 1.55;
+  font-weight: 500;
+}
+.school-desk .sd-all .ad-table .ad-campus span {
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  min-width: 0;
+}
+.school-desk .sd-all .ad-table .ad-campus svg {
+  display: none;
+}
+.school-desk .sd-all .ad-table .ad-flag {
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--z-good);
+  background: color-mix(in srgb, currentColor 9%, var(--z-paper));
+}
+.school-desk .sd-all .ad-table .ad-flag[data-label="待激活"] {
+  color: var(--z-amber);
+}
+.school-desk .sd-all .ad-table .ad-flag[data-label="待改密"] {
+  color: light-dark(#6a50ab, #cfb6ff);
+}
+.school-desk .sd-all .ad-table .ad-flag[data-label="已停用"] {
+  color: var(--z-sub);
+}
+.school-desk .sd-all .ad-table .ad-flag[data-label="学校已暂停"] {
+  color: light-dark(#a2423c, #ffa19c);
+}
+.school-desk .sd-all .ad-login {
+  font-size: 12px;
+}
+.school-desk .sd-all .ad-clock {
+  display: block;
+  margin-top: 2px;
+}
+.school-desk .sd-all .ad-mini-login {
+  display: none;
+  color: var(--z-sub);
+  font-size: 12px;
+}
+.school-desk .sd-all .ad-table td button {
+  font-size: 13px;
+}
+.school-desk .sd-all .ad-table .ad-password .z-link {
+  padding-inline: 0;
+  gap: 5px;
+}
+.school-desk .sd-all .ad-password .z-link svg {
+  width: 15px;
+  height: 15px;
+}
+.school-desk .sd-all .ad-password .pw-state {
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.school-desk .sd-all .ad-password .pw-state svg {
+  width: 15px;
+  height: 15px;
+}
+.school-desk .sd-all .ad-ops {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.school-desk .sd-all .ad-ops .z-link {
+  padding-inline: 0;
+}
+.school-desk .sd-all .ad-ops .z-icon {
+  margin-inline-start: auto;
+  flex: none;
+}
+.school-desk .sd-all .ad-ops .z-icon svg {
+  width: 18px;
+  height: 18px;
+}
+.school-desk .sd-all .ad-footer,
+.school-desk .sd-all .ad-tally,
+.school-desk .sd-all .ad-pages {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.school-desk .sd-all .ad-footer {
+  justify-content: space-between;
+  border-top: 1px solid var(--z-border);
+  padding: 11px var(--ad-pad);
+  color: var(--z-sub);
+  font-size: 12px;
+}
+.school-desk .sd-all .ad-size {
+  width: auto;
+  font-size: 12px;
+  min-height: 32px;
+  padding: 5px 6px;
+  border-color: var(--z-border);
+}
+.school-desk .sd-all .ad-see {
+  font-size: 12px;
+  padding-inline: 2px;
+  gap: 4px;
+}
+.school-desk .sd-all .ad-see svg {
+  width: 14px;
+  height: 14px;
+}
+
+.school-desk .sd-all .ad-pages {
+  gap: 5px;
+}
+.school-desk .sd-all .ad-pages button {
+  font-size: 12px;
+  min-height: 32px;
+  min-width: 32px;
+  padding: 4px 7px;
+  gap: 4px;
+}
+.school-desk .sd-all .ad-pages button[data-page] {
+  border-color: transparent;
+}
+.school-desk .sd-all .ad-pages button[aria-current] {
+  font-weight: 650;
+  color: var(--z-accent);
+  background: var(--z-soft);
+  border-color: color-mix(in srgb, var(--z-accent) 27%, var(--z-paper));
+}
+.school-desk .sd-all .ad-empty {
+  position: absolute;
+  inset: var(--ad-head) 0 0;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 10px;
+}
+.school-desk .sd-all .ad-empty svg.lucide {
+  width: 32px;
+  height: 32px;
+  color: var(--z-sub);
+}
+.school-desk .sd-all .ad-empty h3 {
+  font-size: 15px;
+  font-weight: 550;
+}
+@container (max-width:895px) {
+  .school-desk .sd-all {
+    --ad-pad: 13px;
+  }
+  .school-desk .sd-all .ad-table .ad-ops-col {
+    width: 110px;
+  }
+  .school-desk .sd-all .ad-table .ad-ops .ad-transfer {
+    display: none;
+  }
+  .school-desk .sd-all .ad-ops {
+    gap: 4px;
+  }
+  .school-desk .sd-all .ad-table .ad-status-col {
+    width: 98px;
+  }
+  .school-desk .sd-all .ad-table .ad-pw-col {
+    width: 110px;
+  }
+  .school-desk .sd-all .ad-table .ad-person-col {
+    width: 26%;
+  }
+  .school-desk .sd-all .ad-table .ad-login-col {
+    width: 101px;
+  }
+  .school-desk .sd-all .ad-table :is(th, td) {
+    padding-inline: 5px;
+  }
+  .school-desk .sd-all .ad-person .cx-avatar {
+    width: 30px;
+    height: 30px;
+  }
+  .school-desk .sd-all .ad-table .ad-person {
+    gap: 7px;
+  }
+  .school-desk .sd-all .ad-table td button {
+    font-size: 12px;
+  }
+  .school-desk .sd-all .ad-table .ad-name {
+    font-size: 14px;
+  }
+}
+@container (max-width:795px) {
+  .school-desk .sd-all {
+    --ad-line: 78px;
+    --ad-view: 5;
+  }
+  .school-desk .sd-all .ad-table .ad-person-col {
+    width: 31%;
+  }
+  .school-desk .sd-all .ad-login-col,
+  .school-desk .sd-all .ad-login {
+    display: none;
+  }
+  .school-desk .sd-all .ad-mini-login {
+    display: inline-block;
+  }
+  .school-desk .sd-all .ad-states {
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .school-desk .sd-all .ad-tab {
+    gap: 4px;
+  }
+  .school-desk .sd-all .ad-pages button:not([data-page]) span {
+    display: none;
+  }
+}
+@container (max-width:660px) {
+  .school-desk .sd-all {
+    --ad-pad: 12px;
+    --ad-head: 0px;
+    --ad-cell: 0px;
+    --ad-view: 3;
+    --ad-line: 136px;
+  }
+  .school-desk .sd-all .ad-states {
+    display: none;
+  }
+  .school-desk .sd-all .ad-filters {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding-block: 12px 7px;
+    border-bottom: 1px solid var(--z-border);
+  }
+  .school-desk .sd-all .ad-filters .z-search {
+    grid-column: 1/-1;
+  }
+  .school-desk .sd-all .ad-clear {
+    justify-self: start;
+  }
+  .school-desk .sd-all .ad-table,
+  .school-desk .sd-all .ad-table tbody {
+    display: block;
+  }
+  .school-desk .sd-all .ad-table colgroup,
+  .school-desk .sd-all .ad-table thead {
+    display: none;
+  }
+  .school-desk .sd-all .ad-table tbody tr {
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 6px;
+    min-height: var(--ad-line);
+    padding: 10px var(--ad-pad);
+    border-bottom: 1px solid var(--z-border);
+  }
+  .school-desk .sd-all .ad-table tr td,
+  .school-desk .sd-all .ad-table tr td:first-child,
+  .school-desk .sd-all .ad-table tr td:last-child {
+    height: auto;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  .school-desk .sd-all .ad-table tr:is(:hover, :focus-within) td {
+    background: none;
+  }
+  .school-desk .sd-all .ad-table .ad-badge {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
+  }
+  .school-desk .sd-all .ad-table .ad-org {
+    grid-column: 1/-1;
+    display: flex;
+    align-items: center;
+    gap: 4px 10px;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .school-desk .sd-all .ad-table .ad-campus {
+    padding: 0;
+    min-height: 26px;
+  }
+  .school-desk .sd-all .ad-table .ad-campus svg {
+    display: inline;
+    width: 14px;
+    height: 14px;
+  }
+  .school-desk .sd-all .ad-table .ad-ops {
+    gap: 9px;
+    justify-content: flex-end;
+  }
+  .school-desk .sd-all .ad-table .ad-ops .z-icon {
+    margin: 0;
+  }
+  .school-desk .sd-all .ad-footer {
+    gap: 6px 10px;
+    justify-content: space-between;
+    padding-block: 8px;
+  }
+  .school-desk .sd-all .ad-tally {
+    gap: 7px;
+  }
+  .school-desk .sd-all .ad-pages {
+    gap: 3px;
+  }
+}
+@container (max-width:520px) {
+  .school-desk .sd-all {
+    --ad-view: 2;
+    --ad-line: 148px;
+  }
+  .school-desk .sd-all .ad-tally {
+    width: 100%;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .school-desk .sd-all .ad-pages {
+    width: 100%;
+    justify-content: center;
+  }
+  .school-desk .sd-all .ad-pages button:not([data-page]) span {
+    display: inline;
+  }
+  .school-desk .sd-all .ad-size {
+    min-height: 30px;
+  }
+  .school-desk .sd-all .ad-footer {
+    gap: 7px;
+  }
+  .school-desk .sd-all .ad-mini-login {
+    font-size: 12px;
+  }
+  .school-desk .sd-all .ad-table .ad-person .cx-avatar {
+    display: none;
+  }
+  .school-desk .sd-all .ad-table .ad-org {
+    gap: 1px 6px;
+  }
+  .school-desk .sd-all .ad-table .ad-org .ad-campus {
+    min-height: 22px;
+  }
+}
+@container (max-width:365px) {
+  .school-desk .sd-all .ad-see .ad-prefix {
+    display: none;
+  }
+  .school-desk .sd-all .ad-table .ad-password .pw-state svg {
+    display: none;
+  }
+  .school-desk .sd-all .ad-size {
+    padding-inline: 3px;
+  }
+  .school-desk .sd-all .ad-see {
+    padding-inline: 0;
+    gap: 2px;
+  }
+  .school-desk .sd-all .ad-pages button:not([data-page]) span {
+    display: none;
+  }
+  .school-desk .sd-all .ad-table .ad-badge .ad-flag {
+    padding-inline: 5px;
+  }
+  .school-desk .sd-all .ad-table .ad-badge .ad-flag:before {
+    display: none;
+  }
+  .school-desk .sd-all .ad-table .ad-org {
+    display: grid;
+    gap: 1px;
+  }
+  .school-desk .sd-all .ad-table .ad-ops {
+    gap: 5px;
+  }
+  .school-desk .sd-all .ad-table .ad-email {
+    font-size: 11px;
+  }
+}
+@media (pointer: coarse) {
+  .school-desk .sd-all .ad-footer :is(button, select),
+  .school-desk .sd-all .ad-filters :is(button, select, input),
+  .school-desk .sd-all .ad-table td button {
+    min-height: 44px;
+  }
+  .school-desk .sd-all .ad-pages button,
+  .school-desk .sd-all .ad-table button.z-icon {
+    min-width: 44px;
+  }
+  .school-desk .sd-all .ad-table .ad-id button {
+    min-height: 26px;
+  }
+  @container (max-width:660px) {
+    .school-desk .sd-all {
+      --ad-line: 164px;
+      --ad-view: 2;
+    }
+  }
+}
+.school-desk .sd-all .ad-rows:focus-visible {
+  outline: 2px solid var(--z-accent);
+  outline-offset: -2px;
+}
+.school-desk .sd-all .ad-ops .z-link {
+  white-space: nowrap;
+}
+.school-desk .sd-all .ad-table .ad-name {
+  font-size: 14px;
+}
+@media (pointer: coarse) {
+  .school-desk .sd-all .ad-table .ad-org .ad-campus {
+    min-height: 44px;
+  }
+  .school-desk .sd-all .ad-pages button:not([data-page]) span {
+    display: none;
+  }
+}

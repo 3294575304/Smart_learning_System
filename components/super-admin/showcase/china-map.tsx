@@ -34,7 +34,7 @@ export function ChinaMap({
       viewBox="0 0 1000 730"
       className={styles.map}
       role="group"
-      aria-label="中国各省级地区系统使用高校分布，点击省份查看高校列表"
+      aria-label="中国各省级地区登记学校分布，点击省份查看高校列表"
       onPointerLeave={() => onHover(null)}
     >
       <defs>

@@ -1,6 +1,8 @@
 import type { Cycle, State } from "./schemas";
 import type { Report } from "./calculation.mjs";
-import { courseProgress, publicationChecks } from "./helpers";
+import { publicationChecks } from "./helpers";
+import { courseMaterials, requiredCourses } from "./course-scope";
+export { requiredCourses };
 import { archivePaused, submissionIssues } from "./attainment-review";
 import { inspectMappings } from "./goal-matching";
 
@@ -21,10 +23,8 @@ export function preparation(
   cycle: Cycle,
   missingMappings: number,
 ) {
-  const { received, complete } = courseProgress(state, cycle);
-  const syllabus = state.courses.filter(
-    (c) => c.syllabusTargets?.length,
-  ).length;
+  const {reportCount:received,totalCourses,syllabusCount:syllabus} = courseMaterials(state,cycle);
+  const complete= totalCourses>0 && totalCourses===received;
   const file = state.source.replace(/（认证申请书表格结构化解析）$/u, "");
   const application =
     /申请书/u.test(state.source) &&
@@ -37,7 +37,7 @@ export function preparation(
         !!syllabus ||
         received > 0 ||
         state.confirmed),
-    (syllabus > 0 && syllabus === state.courses.length) ||
+    (syllabus > 0 && syllabus === totalCourses) ||
       (application && !missingMappings),
     complete,
   ];
@@ -71,11 +71,6 @@ export function reviewBlock(
   return "";
 }
 
-export function requiredCourses(state: Pick<State, "points">) {
-  return [
-    ...new Set(state.points.flatMap((p) => p.supports.map((s) => s.course))),
-  ];
-}
 
 export function approvalFlow(
   state: State,
@@ -93,13 +88,7 @@ export function approvalFlow(
   const published = archived || cycle.phase === "已发布";
   const submitted = cycle.phase === "院级审核";
   const review = cycle.attainment;
-  const approved =
-    published ||
-    !!(
-      state.confirmed &&
-      state.approval?.status === "已通过" &&
-      state.approval.submittedBy
-    );
+  const approved = published;
   const reviewCount = published
     ? state.requirements.length
     : submitted
@@ -146,6 +135,8 @@ export function approvalFlow(
               : "已提交 · 待受理"
           : reportReturned
             ? "已退回补正"
+            : review?.revocationReason
+              ? "已撤销发布 · 待重新送审"
             : review?.withdrawn
               ? "已撤回 · 待提交"
               : canSubmit

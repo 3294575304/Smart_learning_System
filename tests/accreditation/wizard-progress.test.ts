@@ -7,6 +7,7 @@ import test from "node:test";
 import {
   wizardProgress,
   pendingPlanHint,
+  reviewSummary,
 } from "../../services/accreditation/wizard-progress";
 import {
   approvalFlow,
@@ -80,14 +81,62 @@ test("数据准备独立于审批进度，低于达标线不阻止送审或正�
 test("已报送不提示重复导入，未报送、未保存、待同步分别处理", () => {
   const x = input();
   assert.equal(pendingPlanHint(x.state, x.cycle).step, "5");
-  assert.equal(wizardProgress({ ...x, unsaved: 1 }).issue?.target, "reports");
+  assert.equal(wizardProgress(x).issue, null);
   x.cycle.submitted.数学 = null;
-  assert.equal(pendingPlanHint(x.state, x.cycle).step, "3");
+  const missing = wizardProgress(x).issue;
+  assert.equal(missing?.target, "reports");
+  assert.equal(missing?.label, "去第三步补齐课程质量报告");
+  assert.equal(missing?.message, "还有 1 门支撑课程未报送。");
+  assert.deepEqual(pendingPlanHint(x.state, x.cycle), {
+    step: "3",
+    message: missing?.message,
+    label: missing?.label,
+  });
+  const pending = wizardProgress({ ...x, unsaved: 1 }).issue;
+  assert.equal(pending?.target, "reports");
+  assert.equal(pending?.label, "去第三步核对并保存");
+  assert.doesNotMatch(pending?.message ?? "", /未报送|补齐/);
   assert.equal(wizardProgress(x).canSubmit, false);
   x.cycle.bindings.数学 = { gradebookIds: ["a"], goalMap: { G1: "g" } };
   assert.equal(pendingPlanHint(x.state, x.cycle).step, "");
   assert.equal(wizardProgress(x).issue?.target, "source");
 });
+test("已交报告成绩不完整时引导核对，试算不伪报缺课或已通过", () => {
+  const x = input();
+  x.cycle.scores.数学 = {};
+  const issue = wizardProgress(x).issue;
+  assert.equal(issue?.target, "indicator");
+  assert.doesNotMatch(issue?.message ?? "", /未报送|补齐/);
+  const stats = {
+    issue,
+    missing: 0,
+    pending: 0,
+    syncing: 0,
+    received: 1,
+    count: 1,
+    dirty: false,
+  };
+  assert.equal(reviewSummary(stats)?.label, "");
+  assert.match(reviewSummary(stats)?.message ?? "", /1 项问题待核对/);
+  assert.equal(reviewSummary({ ...stats, dirty: true, count: 0 }), null);
+  const mixed = reviewSummary({
+    ...stats,
+    missing: 12,
+    pending: 2,
+    count: 3,
+    issue: {
+      target: "reports",
+      label: "去第三步核对并保存",
+      message: "有待保存报告",
+    },
+  });
+  assert.equal(
+    mixed?.message,
+    "还有 12 门支撑课程未报送，2 份报告待保存，另有 3 项问题待核对。",
+  );
+  assert.equal(mixed.label, "去第三步核对并保存");
+});
+
 test("权重、映射和指标点异常定位到审核页，锁定批次不允许提交", () => {
   const x = input();
   for (const key of ["weights", "mapping"] as const) {
@@ -214,7 +263,13 @@ test("跨版本复核不覆盖原成绩，变更后的来源不能发布，未�
   transition(cycle, { ...base, step: "submit" }, report, "major", "src1");
   transition(cycle, { ...base, step: "accept" }, report, "reviewer", "src1");
   const publish = (requirements: number[]) =>
-    transition(cycle, { ...base, step: "publish", requirements }, report, "reviewer", "src1");
+    transition(
+      cycle,
+      { ...base, step: "publish", requirements },
+      report,
+      "reviewer",
+      "src1",
+    );
   assert.throws(() => publish([1]), /逐项/);
   assert.throws(() => publish([2]), /逐项/);
   assert.deepEqual(cycle.attainment?.confirmed, []);
@@ -249,7 +304,13 @@ test("跨版本复核不覆盖原成绩，变更后的来源不能发布，未�
   );
   const copy = structuredClone(cycle);
   assert.equal(
-    transition(copy, { ...base, step: "publish", requirements: [2] }, report, "reviewer", "src1"),
+    transition(
+      copy,
+      { ...base, step: "publish", requirements: [2] },
+      report,
+      "reviewer",
+      "src1",
+    ),
     "审核通过并发布",
   );
   assert.deepEqual(copy.attainment?.confirmed, [1, 2]);

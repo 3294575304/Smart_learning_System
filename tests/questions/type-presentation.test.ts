@@ -3,6 +3,7 @@ import test from "node:test";
 import { QuestionType } from "@prisma/client";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { renderedTabs } from "../ui/tab-markup";
 import {
   AppRouterContext,
   type AppRouterInstance,
@@ -13,6 +14,7 @@ import {
   QuestionFilters,
 } from "@/components/questions/question-filters";
 import { QuestionForm } from "@/components/questions/question-form";
+import { QuestionBankBrowser } from "@/components/questions/question-bank-browser";
 import {
   questionListQuerySchema,
   questionUpsertSchema,
@@ -175,9 +177,77 @@ test("historical programming filters retain their value while displaying a cours
       courses: [],
     }),
   );
-  assert.match(html, /role="tab" aria-selected="true"[^>]*>编程<\/button>/u);
+  const tabs = renderedTabs(html);
+  assert.deepEqual(
+    tabs.map((tab) => tab.text),
+    ["全部", "单选", "多选", "判断", "填空", "简答", "编程"],
+  );
+  assert.deepEqual(
+    tabs.filter((tab) => tab.selected),
+    [{ text: "编程", selected: true, focusable: true }],
+  );
   assert.match(html, /role="tablist"/u);
   assert.doesNotMatch(html, /Python 编程题|C 编程题|Java 编程题/u);
+});
+
+test("简答题可筛选，数量、筛选值和当前标签一致", () => {
+  const query = questionListQuerySchema.parse({ page: 2 });
+  const url = new URL(
+    getQuestionFilterHref(query, new URLSearchParams(), {
+      name: "type",
+      value: "SHORT_ANSWER",
+      keyword: "",
+    }),
+    "https://example.test",
+  );
+  const next = questionListQuerySchema.parse(
+    Object.fromEntries(url.searchParams),
+  );
+  assert.equal(next.page, 1);
+  assert.equal(next.type, QuestionType.SHORT_ANSWER);
+  const html = render(
+    React.createElement(QuestionFilters, {
+      query: next,
+      courses: [],
+      typeCounts: { SHORT_ANSWER: 3, SINGLE_CHOICE: 2, PYTHON_PROGRAMMING: 1 },
+    }),
+  );
+  const tabs = renderedTabs(html);
+  assert.equal(tabs[0].text, "全部6");
+  assert.deepEqual(
+    tabs.filter((tab) => tab.selected),
+    [{ text: "简答3", selected: true, focusable: true }],
+  );
+});
+
+test("筛选简答题后右侧结构概览仍按所有题型计算占比", () => {
+  const html = render(
+    React.createElement(QuestionBankBrowser, {
+      initialQuery: questionListQuerySchema.parse({ type: "SHORT_ANSWER" }),
+      initialResult: {
+        pagination: { page: 1, pageSize: 10, total: 3, totalPages: 1 },
+        typeCounts: {
+          SINGLE_CHOICE: 1,
+          FILL_BLANK: 1,
+          SHORT_ANSWER: 3,
+          PYTHON_PROGRAMMING: 1,
+        },
+        items: [],
+      },
+      courses: [],
+      returnOriginParams: {},
+    }),
+  );
+  const overview = html.match(
+    /<aside aria-label="题库结构概览"[\s\S]*?<\/aside>/u,
+  )?.[0];
+  assert.ok(overview);
+  const text = overview.replace(/<[^>]+>/gu, "");
+  assert.match(text, /3当前题目数/u);
+  assert.match(text, /全部题型合计 6 题/u);
+  assert.match(text, /客观与填空题2 题 \(33%\)/u);
+  assert.match(text, /简答题3 题 \(50%\)/u);
+  assert.match(text, /编程实践题1 题 \(17%\)/u);
 });
 
 test("subjective question editing supports mathematics, English and code analysis with the existing answer contract", () => {
@@ -257,16 +327,29 @@ test("高级筛选默认折叠，已选知识点或课程目标时展开，筛�
     }),
   );
   assert.match(plain, /更多筛选/u);
-  assert.match(plain, /aria-expanded="false"/u);
-  assert.match(plain, /<div hidden="" id=/u);
+  function advancedPanel(html: string) {
+    const toggle = html.match(/<button\b[^>]*aria-controls="([^"]+)"[^>]*>/u);
+    assert.ok(toggle);
+    const panel = html
+      .match(/<div\b[^>]*>/gu)
+      ?.find((tag) => tag.includes('id="' + toggle[1] + '"'));
+    assert.ok(panel);
+    return { button: toggle[0], panel };
+  }
+  const closed = advancedPanel(plain);
+  assert.match(closed.button, /aria-expanded="false"/u);
+  assert.match(closed.panel, /aria-hidden="true"/u);
+  assert.match(closed.panel, /\binert=""/u);
   const selected = render(
     React.createElement(QuestionFilters, {
       query: questionListQuerySchema.parse({ defaultObjectiveKind: "ABILITY" }),
       courses: [],
     }),
   );
-  assert.match(selected, /aria-expanded="true"/u);
-  assert.doesNotMatch(selected, /<div hidden="" id=/u);
+  const open = advancedPanel(selected);
+  assert.match(open.button, /aria-expanded="true"/u);
+  assert.match(open.panel, /aria-hidden="false"/u);
+  assert.doesNotMatch(open.panel, /\binert\b/u);
   assert.match(selected, /value="ABILITY" selected/u);
 });
 

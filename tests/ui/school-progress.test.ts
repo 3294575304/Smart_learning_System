@@ -6,7 +6,7 @@ import { SchoolProgressTable } from "@/components/admin/governance/school-progre
 import type { SchoolMajorOverview } from "@/services/accreditation/school-overview-types";
 Object.assign(globalThis, { React });
 
-test("各学院使用同一五步明细，显示所选批次及未建原因，区分名录数与已建数", () => {
+test("专业进度保留批次核查与未建原因，不再重复显示汇总卡片", () => {
   const render = (college: string) => {
     const row = {
       collegeName: college,
@@ -51,9 +51,13 @@ test("各学院使用同一五步明细，显示所选批次及未建原因，�
   assert.equal(first.replaceAll("软件学院", "信息工程学院"), second);
   assert.match(first, /各专业评价进度/);
   assert.match(first, /212 \/ 212/);
-  assert.match(first, /已建批次 1 个/);
-  assert.match(first, /50.0%/);
+  assert.doesNotMatch(first, /已建批次 1 个|已完成核对|材料齐全/);
+  assert.match(first, /支撑课报送/);
   assert.match(first, /查看原因/);
+  assert.equal(first.match(/data-evaluation-status="approved"/g)?.length, 1);
+  assert.match(first, /data-evaluation-status="neutral"/);
+  assert.match(first, /lucide-circle-check/);
+  assert.match(first, /<option value="已撤回">已撤回<\/option>/);
   assert.match(first, /workspaceId=a&amp;cycleId=batch/);
   assert.doesNotMatch(first, /workspaceId=b/);
 });

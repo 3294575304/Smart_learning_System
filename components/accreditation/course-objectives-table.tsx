@@ -1,7 +1,10 @@
 "use client";
+import { EvaluationBadge, StatusIcon } from "./evaluation-status";
 
 import { assignedTeacherName } from "@/services/accreditation/course-source";
 import { CourseResults } from "./course-results";
+import { completionLabel, courseMaterials, requiredCourses } from "@/services/accreditation/course-scope";
+import { OptionalMaterials } from "./optional-materials";
 import { courseSnapshotRows } from "@/services/accreditation/course-snapshot";
 import type { Report } from "@/services/accreditation/calculation.mjs";
 import { ObjectiveLink } from "./objective-detail";
@@ -9,7 +12,6 @@ import { useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Bell,
-  CheckCircle2,
   Database,
   Download,
   FileSpreadsheet,
@@ -147,15 +149,19 @@ export function CourseObjectivesTable({
     [teachers],
   );
 
+  const required = useMemo(()=>new Set(requiredCourses(state)),[state]);
+  const materials = useMemo(()=>courseMaterials(state,cycle),[state,cycle]);
   const breakdown = useMemo(
-    () => summarizeDataSourceBreakdown(state, cycle),
-    [state, cycle],
+    () => summarizeDataSourceBreakdown({...state,courses:state.courses.filter(c=>required.has(c.name) && !materials.invalidReportCourses.includes(c.name))}, cycle),
+    [state, cycle, required, materials],
   );
 
   const rows = useMemo(() => {
     return courseSnapshotRows(state, cycle).map((row) => {
       const { course, submitted } = row;
-      const reviewStatus = (statuses[course.name] ??
+      const support = required.has(course.name);
+      const invalid = materials.invalidReportCourses.includes(course.name);
+      const reviewStatus = (invalid ? "待报送" : statuses[course.name] ??
         (submitted ? "待复核" : "待报送")) as Exclude<StatusKey, "ALL">;
       const sourceKind = getCourseDataSourceKind(cycle, course.name);
       const teacherName = assignedTeacherName(
@@ -175,29 +181,32 @@ export function CourseObjectivesTable({
           cycle.reviews?.[course.name]?.status === reviewStatus
             ? cycle.reviews[course.name].reason
             : undefined,
-        statusLabel: courseStatusLabel(reviewStatus),
+        support,
+        statusLabel: !support ? "非支撑课" : invalid ? "成绩待补齐" : courseStatusLabel(reviewStatus),
       };
     });
-  }, [state, cycle, statuses, teacherNameMap]);
+  }, [state, cycle, statuses, teacherNameMap, required, materials]);
 
   const counts = useMemo(() => {
-    const waitingSubmit = rows.filter(
+    const supportRows =
+      rows.filter(r=>r.support);
+    const waitingSubmit = supportRows.filter(
       (r) => r.reviewStatus === "待报送",
     ).length;
-    const waitingReview = rows.filter(
+    const waitingReview = supportRows.filter(
       (r) => r.reviewStatus === "待复核",
     ).length;
-    const returned = rows.filter((r) => r.reviewStatus === "退回").length;
-    const approved = rows.filter((r) => r.reviewStatus === "通过").length;
+    const returned = supportRows.filter((r) => r.reviewStatus === "退回").length;
+    const approved = supportRows.filter((r) => r.reviewStatus === "通过").length;
     return {
-      all: rows.length,
-      submitted: rows.length - waitingSubmit,
+      all: materials.totalCourses,
+      submitted: materials.reportCount,
       waitingSubmit,
       waitingReview,
       returned,
       approved,
     };
-  }, [rows]);
+  }, [rows, materials]);
 
   async function handleCsvFile(file: File) {
     setCsvPending([]);
@@ -341,8 +350,9 @@ export function CourseObjectivesTable({
           <div className="text-xs font-semibold text-slate-500">
             待院级审核 / 已退回
           </div>
-          <div className="mt-0.5 text-xl font-extrabold text-amber-700 tabular-nums">
-            {counts.waitingReview} / {counts.returned}
+          <div className="mt-0.5 text-xl font-extrabold text-slate-400 tabular-nums">
+            <span className="text-indigo-800">{counts.waitingReview}</span> /{" "}
+            <span className="text-rose-800">{counts.returned}</span>
           </div>
           <div className="mt-0.5 text-[11px] text-slate-500">
             待报送 {counts.waitingSubmit} 门
@@ -355,14 +365,12 @@ export function CourseObjectivesTable({
           </div>
           <div className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
             通过率{" "}
-            {counts.all > 0
-              ? Math.round((counts.approved / counts.all) * 100)
-              : 0}
-            %
+            {completionLabel(counts.approved,counts.all)}
           </div>
         </div>
       </div>
 
+      <OptionalMaterials items={materials.optionalMaterials} />
       {sourceProblems.length > 0 && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-6 text-amber-900">
           <div className="mb-1 flex items-center gap-1.5 font-bold">
@@ -466,7 +474,7 @@ export function CourseObjectivesTable({
                 ? ""
                 : statusFilter + "|" + sourceFilter,
             include: (row) =>
-              (statusFilter === "ALL" || row.reviewStatus === statusFilter) &&
+              (statusFilter === "ALL" || (row.support && row.reviewStatus === statusFilter)) &&
               (sourceFilter === "ALL" || row.sourceKind === sourceFilter),
             toolbar: (
               <div className="flex flex-wrap items-center gap-2">
@@ -521,7 +529,7 @@ export function CourseObjectivesTable({
               <div className="flex flex-wrap items-center gap-1.5">
                 {(
                   [
-                    ["ALL", `全部 (${counts.all})`],
+                    ["ALL", `全部 (${rows.length})`],
                     ["待报送", `待报送 (${counts.waitingSubmit})`],
                     ["待复核", `待院级审核 (${counts.waitingReview})`],
                     ["退回", `已退回 (${counts.returned})`],
@@ -534,13 +542,17 @@ export function CourseObjectivesTable({
                     onClick={() => {
                       setStatusFilter(key);
                     }}
+                    aria-pressed={statusFilter === key}
                     className={
-                      "rounded-lg px-3 py-1.5 text-xs font-semibold transition " +
+                      "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition " +
                       (statusFilter === key
                         ? "bg-sky-700 text-white shadow-xs"
                         : "bg-slate-100 text-slate-600 hover:bg-sky-50 hover:text-sky-800")
                     }
                   >
+                    {key !== "ALL" && (
+                      <StatusIcon status={courseStatusLabel(key)} selected={statusFilter === key} />
+                    )}
                     {label}
                   </button>
                 ))}
@@ -580,28 +592,10 @@ export function CourseObjectivesTable({
                   </div>
                 </td>
                 <td className="min-w-0 wrap-anywhere @3xl:px-3 @3xl:py-2.5">
-                  <span
-                    title={
-                      row.reviewStatus === "待复核"
-                        ? "随达成度报告统一审核"
-                        : row.reviewNote
-                    }
-                    className={
-                      "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold " +
-                      (row.reviewStatus === "通过"
-                        ? "bg-emerald-100 text-emerald-800"
-                        : row.reviewStatus === "待复核"
-                          ? "bg-sky-100 text-sky-800"
-                          : row.reviewStatus === "退回"
-                            ? "bg-rose-100 text-rose-800"
-                            : "bg-amber-100 text-amber-800")
-                    }
-                  >
-                    {row.reviewStatus === "通过" && (
-                      <CheckCircle2 className="size-3" />
-                    )}
-                    {courseStatusLabel(row.reviewStatus)}
-                  </span>
+                  <EvaluationBadge
+                    status={row.statusLabel}
+                    title={row.reviewStatus === "待复核" ? "随达成度报告统一审核" : row.reviewNote}
+                  />
                   {row.reviewStatus === "退回" && (
                     <p className="mt-1 max-w-60 text-xs break-words whitespace-pre-wrap text-rose-800">
                       {row.reviewNote}
@@ -661,10 +655,10 @@ export function CourseObjectivesTable({
           size="xl"
           busy={busy}
           title={`${activeDetailRow.course.name} · 课程目标达成与证据详情`}
+          badge={<EvaluationBadge status={activeDetailRow.statusLabel} />}
           description={[
             activeDetailRow.teacherName && "任课教师：" + activeDetailRow.teacherName,
             "来源：" + SOURCE_LABELS[activeDetailRow.sourceKind],
-            "院级审核：" + courseStatusLabel(activeDetailRow.reviewStatus),
           ].filter(Boolean).join(" · ")}
         >
           <div className="space-y-4">

@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 
 import { HealthPanel } from "@/components/admin/dashboard/health-panel";
 import { requestAdminApi } from "@/components/admin/request-api";
-import { AIGovernancePanel } from "@/components/super-admin/ai-governance-panel";
 import { DeliveryReadinessPanel } from "@/components/super-admin/delivery-readiness-panel";
 import type { SystemHealthResult } from "@/services/system-health/types";
 
@@ -56,7 +55,6 @@ export function SuperAdminSystemHealth({ refreshKey }: { refreshKey: string }) {
         }}
       />
       <DeliveryReadinessPanel refreshKey={refreshKey} />
-      <AIGovernancePanel refreshKey={refreshKey} />
     </div>
   );
 }

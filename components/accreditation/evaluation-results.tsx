@@ -20,18 +20,12 @@ export function EvaluationResults({
   report,
   submittedCount,
   published,
-  missingCourses,
-  busy,
-  onFillCourse,
 }: {
   state: State;
   cycle: Cycle;
   report: Report;
   submittedCount: number;
   published: boolean;
-  missingCourses: { name: string }[];
-  busy: boolean;
-  onFillCourse: (course: string) => void;
 }) {
   const [charts, setCharts] = useState(false);
   const { requirements, points } = report;
@@ -58,10 +52,10 @@ export function EvaluationResults({
       unit: "/ " + points.length + " 个",
     },
     {
-      label: published ? "支撑课程" : "课程已报送",
+      label: published ? "支撑课程" : "支撑课有效报送",
       icon: BookOpen,
       value: published ? supportCount : submittedCount,
-      unit: published ? "门" : "/ " + state.courses.length + " 门",
+      unit: published ? "门" : "/ " + supportCount + " 门",
     },
     {
       label: published ? "最低达成度" : "最低达成度 · 试算",
@@ -100,26 +94,6 @@ export function EvaluationResults({
           </div>
         ))}
       </dl>
-      {missingCourses.length > 0 && (
-        <details className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          <summary className="cursor-pointer font-semibold">
-            待补报课程（{missingCourses.length} 门）
-          </summary>
-          <div className="mt-2 flex max-h-40 flex-wrap gap-2 overflow-y-auto">
-            {missingCourses.map((c) => (
-              <button
-                key={c.name}
-                type="button"
-                disabled={busy}
-                className={toggle}
-                onClick={() => onFillCourse(c.name)}
-              >
-                补录《{c.name}》
-              </button>
-            ))}
-          </div>
-        </details>
-      )}
       {charts ? (
         <>
           <div className="flex justify-end">

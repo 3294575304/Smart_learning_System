@@ -1,16 +1,10 @@
 import "server-only";
 
-import { prisma } from "@/lib/prisma";
-import { aiQuotaMode } from "@/services/ai/governance";
-
-export interface AIGovernanceLogRow {
-  schoolId: string | null;
-  capability: string;
-  outcome: string;
-  totalTokens: number | null;
-  latencyMs: number;
-  wouldLimit: boolean;
-}
+import type {
+  UsageOverview,
+  UsageMetrics,
+} from "@/services/super-admin/usage-overview-types";
+import { identifyIssues } from "@/services/super-admin/usage-issues";
 
 export interface AIGovernanceCapabilityRow {
   capability: string;
@@ -18,7 +12,7 @@ export interface AIGovernanceCapabilityRow {
   calls: number;
   successRate: number | null;
   totalTokens: number;
-  avgLatencyMs: number;
+  avgLatencyMs: number | null;
 }
 
 export interface AIGovernanceSchoolRow {
@@ -31,6 +25,7 @@ export interface AIGovernanceSchoolRow {
 
 export interface AIGovernanceMetrics {
   days: number;
+  issueCount: number;
   generatedAt: string;
   quotaMode: "shadow" | "enforce" | "off";
   externalCallsDisabled: boolean;
@@ -42,8 +37,9 @@ export interface AIGovernanceMetrics {
     rejectedCalls: number;
     successRate: number | null;
     totalTokens: number;
-    estimatedCostCny: number;
-    avgLatencyMs: number;
+    estimatedCostCny: number | null;
+    unmetered: number;
+    avgLatencyMs: number | null;
     quotaThresholdHits: number;
   };
   byCapability: AIGovernanceCapabilityRow[];
@@ -79,159 +75,55 @@ export function formatCapabilityLabel(capability: string): string {
   return CAPABILITY_LABELS[capability] ?? capability;
 }
 
-export function summarizeAIGovernanceLogs(
-  logs: readonly AIGovernanceLogRow[],
-  schoolNames: ReadonlyMap<string, string>,
-  options: {
-    days: number;
-    now?: Date;
-    quotaMode?: "shadow" | "enforce" | "off";
-    externalCallsDisabled?: boolean;
-    costPerMillionTokensCny?: number;
-  },
+function returnRate(m: UsageMetrics) {
+  return m.calls ? Number(((100 * m.returned) / m.calls).toFixed(2)) : null;
+}
+// 兼容原治理接口，所有维度直接复用使用统计同一批聚合结果。
+export function governanceMetrics(
+  data: UsageOverview,
+  days: number,
 ): AIGovernanceMetrics {
-  const costPerMillion = options.costPerMillionTokensCny ?? 2.0;
-  let returnedCalls = 0;
-  let failedCalls = 0;
-  let rejectedCalls = 0;
-  let totalTokens = 0;
-  let totalLatency = 0;
-  let quotaThresholdHits = 0;
-
-  const capMap = new Map<
-    string,
-    { calls: number; returned: number; tokens: number; latency: number }
-  >();
-  const schoolMap = new Map<
-    string,
-    { schoolId: string | null; calls: number; tokens: number; hits: number }
-  >();
-
-  for (const row of logs) {
-    if (row.outcome === "RETURNED") returnedCalls += 1;
-    else if (row.outcome === "REJECTED") rejectedCalls += 1;
-    else failedCalls += 1;
-
-    const tokens = row.totalTokens ?? 0;
-    const latency = Math.max(0, row.latencyMs);
-    totalTokens += tokens;
-    totalLatency += latency;
-    const hit = row.wouldLimit || row.outcome === "REJECTED";
-    if (hit) quotaThresholdHits += 1;
-
-    const cap = capMap.get(row.capability) ?? {
-      calls: 0,
-      returned: 0,
-      tokens: 0,
-      latency: 0,
-    };
-    cap.calls += 1;
-    if (row.outcome === "RETURNED") cap.returned += 1;
-    cap.tokens += tokens;
-    cap.latency += latency;
-    capMap.set(row.capability, cap);
-
-    const sKey = row.schoolId ?? "__PLATFORM__";
-    const school = schoolMap.get(sKey) ?? {
-      schoolId: row.schoolId,
-      calls: 0,
-      tokens: 0,
-      hits: 0,
-    };
-    school.calls += 1;
-    school.tokens += tokens;
-    if (hit) school.hits += 1;
-    schoolMap.set(sKey, school);
-  }
-
-  const calls = logs.length;
-  const successRate =
-    calls > 0 ? Math.round((returnedCalls / calls) * 1000) / 10 : null;
-  const avgLatencyMs = calls > 0 ? Math.round(totalLatency / calls) : 0;
-  const estimatedCostCny =
-    Math.round((totalTokens / 1_000_000) * costPerMillion * 100) / 100;
-
-  const byCapability: AIGovernanceCapabilityRow[] = [...capMap.entries()]
-    .map(([capability, item]) => ({
-      capability,
-      label: formatCapabilityLabel(capability),
-      calls: item.calls,
-      successRate:
-        item.calls > 0
-          ? Math.round((item.returned / item.calls) * 1000) / 10
-          : null,
-      totalTokens: item.tokens,
-      avgLatencyMs: item.calls > 0 ? Math.round(item.latency / item.calls) : 0,
-    }))
-    .sort((a, b) => b.calls - a.calls);
-
-  const bySchool: AIGovernanceSchoolRow[] = [...schoolMap.values()]
-    .map((item) => ({
-      schoolId: item.schoolId,
-      schoolName: item.schoolId
-        ? (schoolNames.get(item.schoolId) ?? "未知合作高校")
-        : "平台公共 / 未绑定学校",
-      calls: item.calls,
-      totalTokens: item.tokens,
-      quotaThresholdHits: item.hits,
-    }))
-    .sort((a, b) => b.calls - a.calls);
-
+  const m = data.totals;
   return {
-    days: options.days,
-    generatedAt: (options.now ?? new Date()).toISOString(),
-    quotaMode: options.quotaMode ?? "shadow",
-    externalCallsDisabled: options.externalCallsDisabled ?? false,
-    costPerMillionTokensCny: costPerMillion,
+    days,
+    generatedAt: data.generatedAt,
+    quotaMode: data.quotaMode,
+    externalCallsDisabled: process.env.AI_EXTERNAL_CALLS_DISABLED === "true",
+    costPerMillionTokensCny: data.costPerMillion,
+    issueCount: identifyIssues(data.schools).length,
     totals: {
-      calls,
-      returnedCalls,
-      failedCalls,
-      rejectedCalls,
-      successRate,
-      totalTokens,
-      estimatedCostCny,
-      avgLatencyMs,
-      quotaThresholdHits,
+      calls: m.calls,
+      returnedCalls: m.returned,
+      failedCalls: m.failed,
+      rejectedCalls: m.rejected,
+      successRate: returnRate(m),
+      totalTokens: m.tokens,
+      unmetered: m.unmetered,
+      estimatedCostCny: m.cost,
+      avgLatencyMs: m.avgLatencyMs ?? null,
+      quotaThresholdHits: m.quotaHits,
     },
-    byCapability,
-    bySchool,
+    byCapability: data.features.map((x) => ({
+      capability: x.capability,
+      label: x.label,
+      calls: x.calls,
+      successRate: returnRate(x),
+      totalTokens: x.tokens,
+      avgLatencyMs: x.avgLatencyMs ?? null,
+    })),
+    bySchool: data.schools
+      .filter((s) => s.calls || s.rejected)
+      .map((s) => ({
+        schoolId: s.schoolId,
+        schoolName: s.name,
+        calls: s.calls,
+        totalTokens: s.tokens,
+        quotaThresholdHits: s.quotaHits,
+      }))
+      .sort((a, b) => b.calls - a.calls),
   };
 }
-
-export async function getAIGovernanceMetrics(
-  days = 7,
-  now = new Date(),
-): Promise<AIGovernanceMetrics> {
-  const safeDays = days === 30 ? 30 : 7;
-  const since = new Date(now.getTime() - safeDays * 86_400_000);
-  const [logs, schools] = await Promise.all([
-    prisma.aIProviderAttemptLog.findMany({
-      where: { createdAt: { gte: since } },
-      select: {
-        schoolId: true,
-        capability: true,
-        outcome: true,
-        totalTokens: true,
-        latencyMs: true,
-        wouldLimit: true,
-      },
-    }),
-    prisma.school.findMany({
-      select: { id: true, name: true },
-    }),
-  ]);
-  const costPerMillionTokensCny = aiCostPerMillion();
-
-  return summarizeAIGovernanceLogs(
-    logs,
-    new Map(schools.map((s) => [s.id, s.name])),
-    {
-      days: safeDays,
-      now,
-      quotaMode: aiQuotaMode(),
-      externalCallsDisabled: process.env.AI_EXTERNAL_CALLS_DISABLED === "true",
-      costPerMillionTokensCny,
-    },
-  );
-}
+export type GovernanceStatus = Pick<
+  AIGovernanceMetrics,
+  "days" | "generatedAt" | "quotaMode" | "externalCallsDisabled" | "issueCount"
+>;

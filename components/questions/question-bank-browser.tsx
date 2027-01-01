@@ -98,15 +98,14 @@ export function QuestionBankBrowser({
     (tc.MULTIPLE_CHOICE ?? 0) +
     (tc.TRUE_FALSE ?? 0) +
     (tc.FILL_BLANK ?? 0);
-  const totalInScope = Math.max(
-    result.pagination.total,
-    objectiveCount + programmingCount,
-  );
-  const objPct =
-    totalInScope > 0 ? Math.round((objectiveCount / totalInScope) * 100) : 0;
-  const progPct =
-    totalInScope > 0 ? Math.round((programmingCount / totalInScope) * 100) : 0;
-
+  // 接口按除题型以外的筛选条件统计各类题数，点击题型后仍用同一个分母。
+  const shortAnswerCount = tc.SHORT_ANSWER ?? 0;
+  const totalInScope = objectiveCount + shortAnswerCount + programmingCount;
+  const typeGroups = [
+    { label: "客观与填空题", count: objectiveCount, color: "bg-slate-900" },
+    { label: "简答题", count: shortAnswerCount, color: "bg-sky-600" },
+    { label: "编程实践题", count: programmingCount, color: "bg-emerald-500" },
+  ];
   return (
     <>
       {showFilters ? (
@@ -175,7 +174,7 @@ export function QuestionBankBrowser({
                 题库结构概览
               </h2>
               <span className="text-[11.5px] text-slate-400">
-                {scopeLabel ?? "全部课程"}
+                {selectedCourseOption?.name ?? legacyScopeLabel ?? "全部课程"}
               </span>
             </div>
             <div className="tt-side-kpi-grid">
@@ -184,40 +183,40 @@ export function QuestionBankBrowser({
                 <div className="tt-side-kpi-lbl">当前题目数</div>
               </div>
               <div className="tt-side-kpi">
-                <div className="tt-side-kpi-num">{courses.length}</div>
-                <div className="tt-side-kpi-lbl">关联课程</div>
+                <div className="tt-side-kpi-num">
+                  {selectedCourseOption ? 1 : courses.length}
+                </div>
+                <div className="tt-side-kpi-lbl">
+                  {selectedCourseOption ? "已选课程" : "可选课程"}
+                </div>
               </div>
             </div>
             {totalInScope > 0 ? (
               <div className="mt-3.5 space-y-2.5 text-xs">
-                <div>
-                  <div className="mb-1 flex items-center justify-between text-slate-600">
-                    <span>客观与填空题</span>
-                    <strong className="font-semibold text-slate-900 tabular-nums">
-                      {objectiveCount} 题 ({objPct}%)
-                    </strong>
-                  </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
-                    <div
-                      className="h-full rounded-full bg-slate-900 transition-all duration-300"
-                      style={{ width: `${objPct}%` }}
-                    />
-                  </div>
-                </div>
-                <div>
-                  <div className="mb-1 flex items-center justify-between text-slate-600">
-                    <span>编程实践题</span>
-                    <strong className="font-semibold text-slate-900 tabular-nums">
-                      {programmingCount} 题 ({progPct}%)
-                    </strong>
-                  </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
-                    <div
-                      className="h-full rounded-full bg-emerald-500 transition-all duration-300"
-                      style={{ width: `${progPct}%` }}
-                    />
-                  </div>
-                </div>
+                {query.type && (
+                  <p className="text-slate-500">
+                    全部题型合计 {totalInScope} 题
+                  </p>
+                )}
+                {typeGroups.map(({ label, count, color }) => {
+                  const percentage = Math.round((count / totalInScope) * 100);
+                  return (
+                    <div key={label}>
+                      <div className="mb-1 flex items-center justify-between text-slate-600">
+                        <span>{label}</span>
+                        <strong className="font-semibold text-slate-900 tabular-nums">
+                          {count} 题 ({percentage}%)
+                        </strong>
+                      </div>
+                      <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${color}`}
+                          style={{ width: `${percentage}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             ) : null}
           </div>

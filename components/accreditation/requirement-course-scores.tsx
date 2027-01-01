@@ -1,4 +1,5 @@
 "use client";
+import { EvaluationBadge } from "./evaluation-status";
 import type { State, Cycle } from "@/services/accreditation/schemas";
 import type { Report } from "@/services/accreditation/calculation.mjs";
 import { ObjectiveLink } from "./objective-detail";
@@ -88,10 +89,8 @@ export function RequirementCourseScores({
                               ? "修改成绩"
                               : "单课补录"}
                           </button>
-                        ) : cycle.submitted[s.course] ? (
-                          "已报送"
                         ) : (
-                          "待报送"
+                          <EvaluationBadge status={cycle.submitted[s.course] ? "已报送" : "待报送"} compact />
                         )}
                       </span>
                     </div>

@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { workspaceNavigationEvent } from "@/lib/workspace-navigation-feedback";
+import { assignmentListHref } from "@/services/assignments/list-filter";
+import type { AssignmentListQuery } from "@/services/assignments/schemas";
 
 type Props = {
   view: "ASSIGNMENTS" | "STUDENTS";
@@ -12,7 +14,8 @@ type Props = {
   courseId?: string;
   classroomId?: string;
   category?: string;
-  onSelectSection?: (section: "CURRENT" | "HISTORY", href: string) => void;
+  listQuery?: AssignmentListQuery;
+  onSelectSection?: (href: string) => void;
 };
 
 interface IndicatorRect {
@@ -52,6 +55,7 @@ export function AssignmentManagementTabs({
   courseId,
   classroomId,
   category,
+  listQuery,
   onSelectSection,
 }: Props) {
   const router = useRouter();
@@ -170,7 +174,22 @@ export function AssignmentManagementTabs({
             params.set("view", "STUDENTS");
             if (classroomId) params.set("classroomId", classroomId);
           }
-          const href = `/teacher/assignments?${params}`;
+          // 普通点击、在新标签中打开与刷新均按同一组筛选条件展示。
+          const href =
+            tab.view === "ASSIGNMENTS" && listQuery
+              ? assignmentListHref(
+                  tab.section === listQuery.section
+                    ? listQuery
+                    : {
+                        ...listQuery,
+                        section: tab.section,
+                        status: undefined,
+                        classroomId: undefined,
+                        pendingOnly: false,
+                        page: 1,
+                      },
+                )
+              : `/teacher/assignments?${params}`;
           const { Icon } = tab;
           return (
             <Link
@@ -202,7 +221,7 @@ export function AssignmentManagementTabs({
                   view === "ASSIGNMENTS" &&
                   tab.view === "ASSIGNMENTS"
                 ) {
-                  onSelectSection(tab.section, href);
+                  onSelectSection(href);
                   return;
                 }
                 setPendingLabel(tab.label);

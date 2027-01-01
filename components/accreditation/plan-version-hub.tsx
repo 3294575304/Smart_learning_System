@@ -4,6 +4,7 @@ import { planRows, planColumns } from "@/services/accreditation/plan-workbook";
 import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import { AdminModal } from "@/components/ui/admin-modal";
 import { adminConfirm } from "@/components/ui/admin-dialog";
+import { canUnpublish } from "@/services/accreditation/attainment-review";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -26,10 +27,12 @@ import {
 } from "lucide-react";
 import { assignedTeacherName, planCourseSource } from "@/services/accreditation/course-source";
 export { inferCourseCategory } from "@/services/accreditation/course-source";
-import { isEvaluationReadOnly, newestFirst } from "@/services/accreditation/evaluation-cycles";
 import { batchReview, type BatchReview } from "@/services/accreditation/batch-review";
 import { ReviewBadge } from "./batch-review-dialog";
+import { courseProgress, resolveCyclePlan } from "@/services/accreditation/helpers";
+import { isEvaluationReadOnly, newestFirst } from "@/services/accreditation/evaluation-cycles";
 import type { Cycle, Plan, State } from "@/services/accreditation/schemas";
+import { EvaluationBadge } from "./evaluation-status";
 
 type CourseCategory = "CORE" | "PRACTICE" | "PUBLIC";
 
@@ -127,6 +130,17 @@ function formatBytes(size: number | null): string {
   return `${Math.max(1, Math.round(size / 1024))} KB`;
 }
 
+const accessLabels = {
+  EDITABLE: "可编辑",
+  READONLY: "只读",
+  ARCHIVED: "已归档",
+} as const;
+
+function planAccess(cycle: Cycle, locked = false): keyof typeof accessLabels {
+  if (cycle.locked || cycle.phase === "历史补录") return "ARCHIVED";
+  return locked || isEvaluationReadOnly(cycle) ? "READONLY" : "EDITABLE";
+}
+
 export function PlanVersionHub({
   workspaceId,
   state,
@@ -157,6 +171,8 @@ export function PlanVersionHub({
     parsed: {
       source: string;
       planOriginal?: Plan["planOriginal"];
+      threshold?: number;
+      referenceReport?: Plan["referenceReport"];
       name?: string;
       version?: string;
       requirements: string[];
@@ -181,7 +197,7 @@ export function PlanVersionHub({
     syncToTeacherCourse?: boolean;
     reason: string;
   }) => Promise<boolean>;
-  onGoWizard?: (cycleId: string) => void;
+  onGoWizard?: (cycleId: string, step?: 1 | 2 | 4) => void;
   onGoPoints?: () => void;
 }) {
   // null = 第一层年度看板列表；非空 = 第二层该年度详情
@@ -243,12 +259,10 @@ export function PlanVersionHub({
     );
   }, [selectedCycleId, cycles, currentCycle]);
 
-  const activeReview = activeCycle ? batchReview(state, activeCycle) : undefined;
-  const activePlan = activeReview?.plan ?? state;
+  const activePlan = activeCycle?.snapshot?.plan ?? resolveCyclePlan(state, activeCycle);
   const cycleLocked = Boolean(
     locked || (activeCycle && isEvaluationReadOnly(activeCycle)) || activeCycle?.id !== currentCycle?.id,
   );
-  const activeApproval = activeReview?.approval;
 
   const badPointsCount = useMemo(
     () =>
@@ -471,17 +485,12 @@ export function PlanVersionHub({
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file || !activeCycle || !onApplyParsedPlan) return;
-
-    if (activeApproval?.status === "待审核") {
-      const confirmed = await adminConfirm({
-        title: "当前培养方案正在院级审核中",
-        message:
-          `重新上传「${activeReview?.identity}」将撤回本批次待审申请并恢复草稿，确认继续？`,
-        confirmLabel: "确认撤回并重传",
-        tone: "warning",
-      });
-      if (!confirmed) return;
-    }
+    if (activeCycle.attainment?.revocationReason && !(await adminConfirm({
+      title: "重新上传培养方案？",
+      message: "将替换" + activeCycle.name + "的培养方案并重新核对教学大纲。可匹配的课程成绩继续使用，其余成绩单独保留，历史审核记录不变。",
+      tone: "warning",
+      confirmLabel: "替换方案并保留成绩",
+    }))) return;
 
     setErrorMessage("");
     setStatusMessage("");
@@ -712,7 +721,7 @@ export function PlanVersionHub({
   }
 
   // ==================== 第一层：历年培养方案与大纲看板 ====================
-  if (!selectedCycleId || !activeCycle || !activeReview) {
+  if (!selectedCycleId || !activeCycle) {
     function enter(c: Cycle) {
       setSelectedCycleId(c.id);
       setCourseFilter("ALL");
@@ -936,12 +945,31 @@ export function PlanVersionHub({
     );
   }
 
+  const progress = courseProgress(activePlan, activeCycle);
   // ==================== 第二层：某一年详情（原地预览/下载/重传 + 双向大纲汇总拆分 + 课程来源） ====================
   return (
     <div className="space-y-4">
-      {/* 详情页顶栏 */}
+      {/* 详情页顶栏（返回按钮统一在右上角） */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
+          <h2 className="text-base font-extrabold text-slate-900">
+            {activeCycle.name} · {state.name} · {activePlan.version} 方案与大纲详情
+          </h2>
+          <EvaluationBadge status={accessLabels[planAccess(activeCycle, cycleLocked)]} />
+          {badPointsCount > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
+              <AlertTriangle className="size-3" />
+              {badPointsCount} 个指标点权重待修正
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {onGoWizard && !cycleLocked && (
+            <button type="button" disabled={busy} className={btn}
+              onClick={() => onGoWizard(activeCycle.id)}>
+              前往评价数据核对
+            </button>
+          )}
           <button
             type="button"
             className={btn}
@@ -950,25 +978,19 @@ export function PlanVersionHub({
             <ArrowLeft className="size-3.5" />
             返回年度看板
           </button>
-          <h2 className="text-base font-extrabold text-slate-900">
-            {activeCycle.name} · {state.name} · {activePlan.version} 方案与大纲详情
-          </h2>
-          <ReviewBadge review={activeReview} compact onOpen={() => onReview(activeCycle)} />
-          {badPointsCount > 0 && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
-              <AlertTriangle className="size-3" />
-              {badPointsCount} 个指标点权重待修正
-            </span>
-          )}
         </div>
-        {onGoWizard && !cycleLocked && !activeReview.canUnlock && (
-          <button type="button" disabled={busy} className={btn}
-            onClick={() => onGoWizard(activeCycle.id)}>
-            前往评价数据核对
-          </button>
-        )}
       </div>
 
+      {onGoWizard && canUnpublish(activeCycle) && (
+        <p className="text-xs text-slate-600">报告已发布，修改前请联系学院撤销发布。</p>
+      )}
+      {activeCycle.attainment?.revocationReason && !cycleLocked && onGoWizard && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-sky-100 bg-sky-50 p-3 text-xs text-sky-900">
+          <span className="min-w-0 flex-1 basis-64">学院已撤销发布，原成绩和审核记录已保留。修改后请重新送审。</span>
+          <button type="button" className={btn} disabled={busy} onClick={() => onGoWizard(activeCycle.id, 1)}>上传培养方案</button>
+          <button type="button" className={btn} disabled={busy} onClick={() => onGoWizard(activeCycle.id, 2)}>上传教学大纲</button>
+        </div>
+      )}
       {statusMessage && (
         <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-2.5 text-xs text-emerald-800">
           <span className="flex items-center gap-1.5">
@@ -1025,6 +1047,9 @@ export function PlanVersionHub({
               {activePlan.requirements.length} 条毕业要求 ·{" "}
               {activePlan.points.length} 个观测点 · {activePlan.courses.length}{" "}
               门支撑课程
+            </p>
+            <p className="text-xs text-slate-600">
+              平台关联 {syllabusStats.bound} 门 · 课程报送 {progress.received} / {progress.total} 门
             </p>
           </div>
 

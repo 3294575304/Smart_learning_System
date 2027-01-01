@@ -1,4 +1,5 @@
 "use client";
+import { EvaluationBadge } from "./evaluation-status";
 
 import { useState } from "react";
 import { AdminModal } from "@/components/ui/admin-modal";
@@ -13,7 +14,10 @@ import {
   type ResultSide,
   type MappingChoice,
 } from "@/services/accreditation/cohort-results";
-import type { ComparisonRow } from "@/services/accreditation/requirement-comparison";
+import {
+  requirementTitle,
+  type ComparisonRow,
+} from "@/services/accreditation/requirement-comparison";
 import { RequirementEvidence } from "./evaluation-result-list";
 
 const input =
@@ -45,7 +49,7 @@ function ResultEvidence({
           {side.name} · {side.version}
         </b>
         <span>
-          {side.status} · {side.status === "历史补录" ? "参考线" : "达标线"}{" "}
+          <EvaluationBadge status={side.status} compact />{" "}{side.status === "历史补录" ? "参考线" : "达标线"}{" "}
           {side.threshold}
         </span>
       </div>
@@ -183,20 +187,24 @@ export function CohortResultDetails({
 }) {
   const [target, setTarget] = useState(row.right[0]?.id ?? 0);
   const [failed, setFailed] = useState(false);
-  const editable =
+  const [adjusting, setAdjusting] = useState(false);
+  const canEdit =
     onConfirm && baseline && row.left.length === 1 && row.kind !== "split";
+  const matched = row.kind === "direct" || row.kind === "refer";
+  const editable = canEdit && (!matched || adjusting);
   const reserved = reservedRequirements(rows, row);
   async function save(choice: MappingChoice, reset = false) {
     if (!onConfirm || busy) return;
     setFailed(false);
     if (!(await onConfirm(choice, reset))) setFailed(true);
   }
-  const right = editable
-    ? baseline.report.requirements.filter((x) => x.id === target)
-    : row.right;
+  const right =
+    editable && baseline
+      ? baseline.report.requirements.filter((x) => x.id === target)
+      : row.right;
   const first = row.left[0] ?? row.right[0];
   const changing = editable && target !== (row.right[0]?.id ?? 0);
-  const selectedTitle = first.name.split(/[：:]/u)[0];
+  const selectedTitle = requirementTitle(first.name);
   return (
     <AdminModal
       open
@@ -228,10 +236,20 @@ export function CohortResultDetails({
               恢复自动对应
             </button>
           )}
+          {canEdit && !editable && (
+            <button
+              type="button"
+              className={input}
+              disabled={busy}
+              onClick={() => setAdjusting(true)}
+            >
+              调整对应
+            </button>
+          )}
           {editable && (
             <button
               type="button"
-              disabled={busy || reserved.has(target)}
+              disabled={busy || reserved.has(target) || (matched && !changing)}
               className={primary}
               onClick={() =>
                 save({ left: row.left[0].id, right: target || null })
@@ -282,7 +300,7 @@ export function CohortResultDetails({
                         value={r.id}
                         disabled={reserved.has(r.id)}
                       >
-                        GR{r.id}　{r.name.split(/[：:]/u)[0]}
+                        GR{r.id}　{requirementTitle(r.name)}
                         {reserved.has(r.id) ? "（已关联）" : ""}
                       </option>
                     ))}

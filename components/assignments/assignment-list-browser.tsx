@@ -171,23 +171,6 @@ export function AssignmentListBrowser({
     pendingOnly: !query.pendingOnly,
   });
 
-  function switchSectionLocally(
-    nextSection: "CURRENT" | "HISTORY",
-    href: string,
-  ) {
-    const nextQuery: AssignmentListQuery = {
-      ...query,
-      section: nextSection,
-      status: undefined,
-      classroomId: undefined,
-      pendingOnly: false,
-      page: 1,
-    };
-    setQuery(nextQuery);
-    setNotice(false);
-    window.history.replaceState(null, "", href);
-  }
-
   function navigate(href: string) {
     const url = new URL(href, window.location.origin);
     const parsed = assignmentListQuerySchema.safeParse(
@@ -222,10 +205,7 @@ export function AssignmentListBrowser({
     query.status ||
     query.pendingOnly,
   );
-  const overviewQuery = useMemo(
-    () => assignmentListQuerySchema.parse({}),
-    [],
-  );
+  const overviewQuery = useMemo(() => assignmentListQuerySchema.parse({}), []);
   if (overview) {
     const overviewItems = sectionItems ? sectionItems.CURRENT : items;
     return (
@@ -244,7 +224,8 @@ export function AssignmentListBrowser({
         category={query.category}
         courseId={query.courseId}
         classroomId={query.classroomId}
-        onSelectSection={sectionItems ? switchSectionLocally : undefined}
+        listQuery={query}
+        onSelectSection={sectionItems ? navigate : undefined}
       />
       {activeItems.length > 0 || hasFilters ? (
         <AssignmentListFilters
@@ -326,12 +307,11 @@ export function AssignmentListBrowser({
                       type="button"
                       className="tt-btn-line"
                       onClick={() =>
-                        switchSectionLocally(
-                          "CURRENT",
+                        navigate(
                           assignmentListHref({
-                            ...query,
+                            ...resetQuery,
                             section: "CURRENT",
-                            page: 1,
+                            sort: query.sort,
                           }),
                         )
                       }

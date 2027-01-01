@@ -28,6 +28,7 @@ const filled = () => {
     p.cycles[0].submitted[c.name] = "2026-12-27";
   }
   p.confirmed = true;
+  p.cycles[0].phase = "已发布";
   return p;
 };
 test("PDF基准完整且保留0.9异常", () => {
@@ -75,7 +76,7 @@ test("0是合法达成度，空值不是", () => {
 test("权重错误阻止方案确认", () => {
   const p = filled();
   p.points[0].supports[0].weight = 0.4;
-  assert.throws(() => validatePlan(p), /定版前.*权重合计/);
+  assert.throws(() => validatePlan(p), /权重合计/);
 });
 test("未提交数据不能形成正式结果", () => {
   const p = filled();
@@ -148,6 +149,7 @@ test("不同届次绑定独立培养方案版本时按各自权重独立计算",
         name: "2026级",
         planVersion: "2026版",
         plan: structuredClone(base),
+        phase: "已发布",
         locked: false,
         scores: { 课A: { "OBJ-1": 0.9 }, 课B: { "OBJ-1": 0.6 } },
         submitted: { 课A: "2026-01-01", 课B: "2026-01-01" },
@@ -175,20 +177,22 @@ test("不同届次绑定独立培养方案版本时按各自权重独立计算",
   assert.ok(Math.abs(r2025.minimum - 0.66) < 1e-6);
 });
 
-test("方案送审期间保留各项试算分，审核通过后才显示正式最低值",()=>{
+test("旧方案状态不影响试算与发布，只有报告发布后才显示正式最低值",()=>{
  const plan=filled();
  const c=plan.cycles[0];
- plan.approval={status:"待审核"};
- const preview=evaluate(plan,c.id);
- assert.equal(preview.ready,false);
- assert.equal(preview.minimum,null);
- assert.ok(preview.requirements.every(r=>r.value!==null));
- plan.approval.status="已通过";
- assert.equal(evaluate(plan,c.id).ready,true);
- const {cycles,...independent}=plan;
- c.plan=independent;
+ delete c.phase;
+ for (const status of ["待审核","已退回","已通过"]) {
+   plan.approval={status};
+   const preview=evaluate(plan,c.id);
+   assert.equal(preview.ready,false);
+   assert.equal(preview.minimum,null);
+   assert.ok(preview.requirements.every(r=>r.value!==null));
+ }
+ c.plan=structuredClone(plan);
+ delete c.plan.cycles;
  c.planApproval={status:"待审核"};
+ c.phase="院级审核";
  assert.equal(evaluate(plan,c.id).minimum,null);
- c.planApproval.status="已通过";
+ c.phase="已发布";
  assert.equal(evaluate(plan,c.id).ready,true);
 });

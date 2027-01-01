@@ -1,4 +1,5 @@
 "use client";
+import { EvaluationBadge } from "@/components/accreditation/evaluation-status";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -24,12 +25,12 @@ const ACTION_LABELS: Record<string, string> = {
   inspectStudent: "学生具名查阅",
   supervision: "督办跟进",
   nudge: "校级合规督办",
-  decision: "方案审批",
+  decision: "历史方案审批",
   workflow: "报告流转",
   archive: "批次归档",
   archiveHistoricalCycle: "历史补录冻结",
   plan: "培养方案修订",
-  finalizePlan: "方案送审/撤回",
+  finalizePlan: "历史方案送审/撤回",
   patchPoint: "指标点权重微调",
   reviewPoints: "评价数据核对",
   batchEqualizeZeroWeights: "0权重一键均分",
@@ -265,8 +266,9 @@ export function SchoolAccreditationAuditView({
               <div className="mt-1.5 text-2xl font-extrabold text-slate-900 tabular-nums">
                 {accreditationAudit.summary.totalAll}
               </div>
-              <p className="mt-0.5 text-[11px] text-slate-400">
-                只读防篡改 · 覆盖全校全部专业与届次
+              <p className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-slate-500">
+                <EvaluationBadge status="只读" compact>只读防篡改</EvaluationBadge>
+                覆盖全校全部专业与届次
               </p>
             </div>
             <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
@@ -277,7 +279,7 @@ export function SchoolAccreditationAuditView({
                 {accreditationAudit.summary.highRiskTotal}
               </div>
               <p className="mt-0.5 text-[11px] text-slate-400">
-                含方案审批、报告发布、归档与授权变更
+                含报告审核、发布、归档、授权变更及历史方案审批
               </p>
             </div>
             <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">

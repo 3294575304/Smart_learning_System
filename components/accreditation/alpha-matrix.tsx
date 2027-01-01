@@ -130,7 +130,7 @@ export function MappingPanel({
         message:
           "仅恢复《" +
           undo.change.targetCourse +
-          "》上次改动的 OBJ 映射。方案仍为草稿，审批状态不会恢复。",
+          "》上次改动的 OBJ 映射。仅恢复映射，原始成绩保持不变。",
         tone: "warning",
         confirmLabel: "撤销修改",
       }))
@@ -237,7 +237,7 @@ export function MappingPanel({
           role="status"
           className="flex flex-wrap justify-between gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800"
         >
-          已保存《{undo.change.targetCourse}》的映射，方案已转为草稿。
+          已保存《{undo.change.targetCourse}》的映射。
           <button
             disabled={busy}
             onClick={() => void revert()}
@@ -305,7 +305,7 @@ export function MappingPanel({
           </select>
           {frozen
             ? "当前方案只读。"
-            : "下拉选择后自动保存并转为草稿，原始成绩保持不变。"}
+            : "选择后自动保存映射，原始成绩保持不变。"}
           空格表示无支撑关系。
         </div>
       )}
@@ -692,7 +692,7 @@ function GoalEditor({
                 disabled={!canSave}
                 onClick={() => void submit(false)}
               >
-                保存并转为草稿
+                保存映射
               </button>
               {hasNext && (
                 <button
@@ -747,7 +747,7 @@ function GoalEditor({
           <>
             <div className="rounded-xl bg-sky-50 px-4 py-3 leading-6 text-sky-900">
               每个指标点选择一个 OBJ。贡献值 = 课程权重 × 所选 OBJ
-              达成度。修改对应关系会将方案转为草稿，保留原始成绩。
+              达成度。修改对应关系后重新计算，保留原始成绩。
             </div>
             <div className="grid gap-2 sm:grid-cols-3">
               {course.goals.map((g) => (

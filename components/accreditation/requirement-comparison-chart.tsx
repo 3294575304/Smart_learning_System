@@ -139,7 +139,7 @@ export function RequirementComparisonChart({
           </h3>
           <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
             {baseline &&
-              `差值 = ${current.name} − ${baseline.name}。${onlyDirect ? "仅显示可直接对比项。" : "仅可比项显示两根柱。"}`}
+              `差值 = ${current.name} − ${baseline.name}。${onlyDirect ? "仅显示可直接对比项。" : "同名或等义的毕业要求自动对应，两届分数并排显示。"}`}
             点击柱子定位到下方对应的毕业要求。
             <span className="sm:hidden">左右滑动查看更多。</span>
           </p>

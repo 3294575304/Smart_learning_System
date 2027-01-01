@@ -28,6 +28,7 @@ import {
 export async function getUsageOverview(
   actorId: string,
   input: UsageRange,
+  options: { skipTrends?: boolean } = {},
 ): Promise<UsageOverview> {
   if (!actorId) throw new AuthenticationError();
   return prisma.$transaction(
@@ -67,6 +68,7 @@ export async function getUsageOverview(
         (COUNT(*) FILTER (WHERE "wouldLimit" OR outcome = 'REJECTED'))::int AS "quotaHits",
         (COUNT(*) FILTER (WHERE outcome <> 'REJECTED' AND "totalTokens" IS NULL))::int AS unmetered,
         COALESCE(SUM("totalTokens") FILTER (WHERE outcome <> 'REJECTED'), 0)::float8 AS tokens,
+        ROUND(AVG(GREATEST("latencyMs",0)) FILTER (WHERE outcome <> 'REJECTED'))::int AS "avgLatencyMs",
         percentile_disc(0.95) WITHIN GROUP (ORDER BY GREATEST("latencyMs",0))
           FILTER (WHERE outcome <> 'REJECTED') AS "p95Ms"
       FROM attempts a LEFT JOIN "School" s ON s.id = a."schoolId"
@@ -74,7 +76,9 @@ export async function getUsageOverview(
     `;
 
       // 按日、按小时和失败原因分别分组，避免传输逐次请求或生成日期 × 时段的稀疏矩阵。
-      const buckets = await tx.$queryRaw<BucketRow[]>`
+      const buckets = options.skipTrends
+        ? []
+        : await tx.$queryRaw<BucketRow[]>`
       WITH sent AS (
         SELECT capability,
           (l."createdAt" + interval '8 hours')::date - (${from} + interval '8 hours')::date AS day_idx,

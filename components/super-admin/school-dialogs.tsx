@@ -44,6 +44,7 @@ export function SchoolDialog({
     open,
     mutate,
     focusSchool,
+    all,
     setMessage,
     setError,
     select,
@@ -69,7 +70,7 @@ export function SchoolDialog({
       removing ? "DELETE" : "PATCH",
       removing ? { confirmName: name.trim() } : { action: d.kind },
       (_, fresh) => {
-        focusSchool(removing ? "" : s.id, fresh);
+        if (!all) focusSchool(removing ? "" : s.id, fresh);
         setMessage(
           s.name +
             "已" +

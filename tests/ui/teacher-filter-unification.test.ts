@@ -65,6 +65,42 @@ test("历史和学生作业查询都能通过明确的链接返回当前作业",
   }
 });
 
+test("作业分区链接保留排序与关键词并清除已失效的班级、状态和页码", () => {
+  const listQuery = assignmentListQuerySchema.parse({
+    courseId: "ccourse00000000000000001",
+    classroomId: "cclass00000000000000001",
+    keyword: "实验",
+    sort: "DUE_ASC",
+    page: 3,
+    pageSize: 10,
+    status: "IN_PROGRESS",
+    pendingOnly: "1",
+  });
+  const html = renderWithRouter(
+    React.createElement(AssignmentManagementTabs, {
+      view: "ASSIGNMENTS",
+      section: "CURRENT",
+      listQuery,
+      courseId: listQuery.courseId,
+    }),
+  );
+  const history = [...html.matchAll(/href="([^"]+)"/gu)]
+    .map(
+      ([, href]) =>
+        new URL(href.replaceAll("&amp;", "&"), "https://example.test"),
+    )
+    .find((url) => url.searchParams.get("section") === "HISTORY");
+  assert.ok(history);
+  assert.deepEqual(Object.fromEntries(history.searchParams), {
+    section: "HISTORY",
+    courseId: listQuery.courseId,
+    keyword: "实验",
+    page: "1",
+    pageSize: "10",
+    sort: "DUE_ASC",
+  });
+});
+
 test("作业管理筛选条统一采用 tt-fbar，合并课程并支持空选项禁用与条件重置", () => {
   const emptyOptions = renderWithRouter(
     React.createElement(AssignmentListFilters, {
@@ -83,6 +119,15 @@ test("作业管理筛选条统一采用 tt-fbar，合并课程并支持空选项
   assert.match(emptyOptions, /class="tt-search"/u);
   assert.match(emptyOptions, /暂无可选课程/u);
   assert.match(emptyOptions, /暂无可选班级/u);
+  const sort = emptyOptions.match(
+    /<select[^>]*name="sort"[^>]*>(.*?)<\/select>/u,
+  )?.[1];
+  assert.ok(sort);
+  assert.deepEqual(
+    [...sort.matchAll(/value="([^"]+)"/gu)].map(([, value]) => value),
+    ["CREATED_DESC", "PUBLISHED_DESC", "DUE_ASC", "DUE_DESC"],
+  );
+  assert.match(sort, /value="CREATED_DESC" selected/u);
   assert.doesNotMatch(emptyOptions, />重置<\/a>/u);
   assert.match(emptyOptions, /pendingOnly=1"[^>]*>.*仅看待批改<\/a>/u);
 
@@ -93,6 +138,7 @@ test("作业管理筛选条统一采用 tt-fbar，合并课程并支持空选项
         keyword: "实验",
         courseId: "ccourse00000000000000001",
         pendingOnly: "1",
+        sort: "DUE_DESC",
       }),
       courses: [
         {
@@ -111,6 +157,7 @@ test("作业管理筛选条统一采用 tt-fbar，合并课程并支持空选项
     }),
   );
   assert.match(filtered, /aria-label="清除搜索关键词"/u);
+  assert.match(filtered, /value="DUE_DESC" selected/u);
   assert.match(
     filtered,
     /href="\/teacher\/assignments\?section=CURRENT"[^>]*>.*重置<\/a>/u,
@@ -620,7 +667,10 @@ test("作业与考试详情闭环统一：四 Tab 共用工作区头卡、分段
   assert.match(examMonitorPanel, /tt-btn-line/u);
   assert.match(examMonitorPanel, /<StatusBadge/u);
   assert.match(examMonitorPanel, /<EmptyState/u);
-  assert.match(examResultManagement, /(bg-card|bg-white)\b.*rounded-xl|rounded-xl\b.*(bg-card|bg-white)/u);
+  assert.match(
+    examResultManagement,
+    /(bg-card|bg-white)\b.*rounded-xl|rounded-xl\b.*(bg-card|bg-white)/u,
+  );
   assert.match(examResultManagement, /tt-btn-line/u);
 
   const [questionActions, questionDetail, questionPage] = await Promise.all([

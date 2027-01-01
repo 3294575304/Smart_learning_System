@@ -55,7 +55,9 @@ export function TaskProgressStrip({
       className={`space-y-2 rounded-xl border border-slate-200/90 bg-white/95 px-4 py-3 shadow-xs ${className}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span className={`inline-flex items-center gap-2 font-semibold ${textColor}`}>
+        <span
+          className={`inline-flex items-center gap-2 font-semibold ${textColor}`}
+        >
           <span className="relative inline-flex size-2 items-center justify-center">
             <span
               aria-hidden="true"
@@ -71,6 +73,7 @@ export function TaskProgressStrip({
       </div>
       <div
         role="progressbar"
+        aria-label={label}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={pct}

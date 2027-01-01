@@ -76,7 +76,7 @@ test("同名要求跨版本调序，按内容、指标点和课程映射配对�
   assert.deepEqual([current, older], before);
 });
 
-test("即使人工确认对应，也不能把依据发生改变的项目计入升降", () => {
+test("同名要求跨版和同版均按原分数直接对比，支撑变化仅提示", () => {
   const first = side(["工程知识"]);
   for (const [reason, change] of [
     [
@@ -113,18 +113,139 @@ test("即使人工确认对应，也不能把依据发生改变的项目计入�
   ]) {
     const changed = side(["工程知识"], 0.7, change);
     for (const decisions of [undefined, { 1: 1 }]) {
-      const [row] = compareRequirements(first, changed, decisions);
-      assert.equal(row.kind, "refer");
-      assert.equal(row.delta, null);
+      const [same] = compareRequirements(first, changed, decisions);
+      assert.equal(same.kind, "direct");
+      assert.equal(same.delta, 0.1);
+      assert.match(same.reason, reason);
+      const [row] = compareRequirements(
+        first,
+        { ...changed, version: "2020版" },
+        decisions,
+      );
+      assert.equal(row.kind, "direct");
+      assert.equal(row.delta, 0.1);
+      assert.match(row.reason, /跨版同名/);
       assert.match(row.reason, reason);
+      assert.match(row.notice, reason);
+      assert.equal(row.notice, same.notice);
     }
   }
 });
 
-test("改名仅建议核对，确认后按支撑材料判定；取消对应后正反两向均不回填", () => {
-  const first = side(["使用现代工具"]);
-  const other = side(["现代工具的使用"], 0.7, (p) => {
-    p.points[0].description = "使用现代工具";
+test("跨版同名同时提示指标点与课程变化，改写指标点不会误报换课", () => {
+  const a = side(["工程知识：初版", "问题分析"]);
+  const b = side(["问题分析", "工程知识：新版"], 0.74, (p) => {
+    p.version = "2026版";
+    p.points[0].description = "新版问题分析";
+    p.points[1].description = "新版工程知识";
+    p.points[1].supports[0].course = "工程伦理";
+  });
+  for (const [left, right, delta] of [
+    [a, b, 0.06],
+    [b, a, -0.06],
+  ]) {
+    const rows = compareRequirements(left, right);
+    assert.ok(rows.every((r) => r.kind === "direct" && r.delta === delta));
+    for (const row of rows) {
+      const title = row.left[0].name;
+      assert.equal(
+        row.notice,
+        title === "问题分析" ? "指标点不同" : "指标点、支撑课程不同",
+      );
+      assert.ok(row.reason.includes(row.notice));
+    }
+  }
+  const manual = compareRequirements(a, b, { 1: 1 });
+  assert.equal(manual[0].kind, "refer");
+  assert.equal(manual[0].delta, null);
+});
+
+test("标题忽略编号、空格和冒号后的描述，换序和交换届次都能自动对应", () => {
+  const a = side(
+    ["毕业要求 1：工程知识：信息安全领域", "2. 问题分析：说明甲"],
+    0.66,
+  );
+  const b = side(["GR1 问题分析:说明乙", "ＧＲ２ 工程 知识：计算机领域"], 0.79);
+  for (const [left, right, diff] of [
+    [a, b, -0.13],
+    [b, a, 0.13],
+  ]) {
+    const rows = compareRequirements(left, right);
+    assert.deepEqual(
+      rows.map((r) => [r.left[0].id, r.right[0].id, r.kind, r.delta]),
+      [
+        [1, 2, "direct", diff],
+        [2, 1, "direct", diff],
+      ],
+    );
+  }
+  assert.equal(compareRequirements(a, b, { 1: null })[0].kind, "absent");
+});
+
+test("常见等义写法自动双向对应，保留原始标题和零分", () => {
+  const pairs = [
+    ["个人与团队", "个人和团队"],
+    ["个人及团队", "个人与团队"],
+    ["工程伦理与职业规范", "工程伦理和职业规范"],
+    ["使用现代工具", "现代工具的使用"],
+    ["设计／开发解决方案", "设计与开发解决方案"],
+    ["团队协作", "团队合作"],
+  ];
+  for (const [original, alternate] of pairs) {
+    const a = side([original], 0.78);
+    const b = side([alternate], 0);
+    for (const [left, right, expected] of [
+      [a, b, 0.78],
+      [b, a, -0.78],
+    ]) {
+      const [row] = compareRequirements(left, right);
+      assert.equal(row.kind, "direct");
+      assert.equal(row.delta, expected);
+      assert.match(row.reason, /名称含义相同/);
+      assert.equal(row.left[0].name, left.plan.requirements[0]);
+      assert.equal(row.right[0].name, right.plan.requirements[0]);
+    }
+  }
+});
+
+test("原名匹配优先，等义项不抢占已有选择、不自动消解歧义或补分", () => {
+  const a = side(["个人和团队"]);
+  const b = side(["个人与团队", "个人和团队"]);
+  const rows = compareRequirements(a, b);
+  assert.equal(rows[0].right[0].id, 2);
+  assert.equal(rows[1].kind, "absent");
+  assert.equal(compareRequirements(a, b, { 1: 1 })[0].right[0].id, 1);
+  const ambiguous = side(["个人与团队", "个人及团队"]);
+  for (const [x, y] of [
+    [a, ambiguous],
+    [ambiguous, a],
+  ])
+    assert.ok(compareRequirements(x, y).every((row) => row.delta === null));
+  const other = side(["个人与团队"]);
+  assert.ok(
+    compareRequirements(a, other, { 1: null }).every(
+      (row) => row.kind === "absent",
+    ),
+  );
+  assert.ok(
+    compareRequirements(other, a, {}, [1]).every(
+      (row) => row.kind === "absent",
+    ),
+  );
+  assert.equal(
+    compareRequirements(a, side(["个人与团队"], null))[0].delta,
+    null,
+  );
+  assert.equal(
+    compareRequirements(a, { ...other, plan: null })[0].kind,
+    "refer",
+  );
+});
+
+test("名称范围不同仅建议核对，确认后按支撑材料判定；取消对应后双向均不回填", () => {
+  const first = side(["职业规范"]);
+  const other = side(["工程伦理和职业规范"], 0.7, (p) => {
+    p.points[0].description = "职业规范";
   });
   assert.equal(compareRequirements(first, other)[0].kind, "pending");
   assert.equal(compareRequirements(first, other, { 1: 1 })[0].delta, 0.1);

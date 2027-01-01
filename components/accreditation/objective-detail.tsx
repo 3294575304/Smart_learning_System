@@ -1,4 +1,5 @@
 "use client";
+import { EvaluationBadge } from "./evaluation-status";
 import {
   createContext,
   useContext,
@@ -222,10 +223,9 @@ function ObjectiveDrawer({
       title={goal + " · 课程目标计算详情"}
       description={course + " · " + cycle.name + " · " + plan.version}
       badge={
-        <span className="rounded-full bg-sky-50 px-2 py-1 text-xs font-semibold text-sky-800">
-          {archived ? "发布快照" : draft || preview ? "未保存" : "当前批次"} ·
-          只读
-        </span>
+        <EvaluationBadge status="只读">
+          {archived ? "发布快照" : draft || preview ? "未保存" : "当前批次"} · 只读
+        </EvaluationBadge>
       }
       onClose={close}
       footer={

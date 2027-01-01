@@ -32,7 +32,7 @@ test("学校按省份聚合且按学校身份去重，未定位学校不伪造�
   const data = buildSchoolDistribution([
     school("a", "320000"),
     school("a", "320000"),
-    school("b", "320000", 5),
+    { ...school("b", "320000", 5), paused: true, hasAdmin: true },
     school("c", "110000"),
     school("d", null),
     school("e", "000000"),
@@ -45,6 +45,10 @@ test("学校按省份聚合且按学校身份去重，未定位学校不伪造�
     ["a", "b"],
   );
   assert.equal(data.totalLearners, 17);
+  assert.equal(data.pausedSchools, 1);
+  assert.equal(data.boundSchools, 1);
+  assert.equal(data.totalTeachers, 5);
+  assert.equal(data.totalStudents, 12);
   assert.equal(data.unlocated.length, 2);
   assert.equal(
     data.provinces.find((item) => item.code === "310000")?.schools.length,

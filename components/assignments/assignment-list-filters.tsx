@@ -156,7 +156,8 @@ export function AssignmentListFilters({
     visibleClassrooms.length === 0 && !selection.classroomId;
 
   const isHistory = query.section === "HISTORY";
-  const showStatusSelect = statusOptions.length > 1 || Boolean(selection.status);
+  const showStatusSelect =
+    statusOptions.length > 1 || Boolean(selection.status);
   const showPendingToggle =
     !isHistory || Boolean(hasPendingItems) || Boolean(query.pendingOnly);
 
@@ -298,6 +299,21 @@ export function AssignmentListFilters({
             </select>
           </label>
         ) : null}
+
+        <label className="min-w-0">
+          <span className="sr-only">作业排序方式</span>
+          <select
+            className="max-w-full sm:max-w-40"
+            name="sort"
+            onChange={(event) => navigate({ sort: event.target.value })}
+            value={selection.sort}
+          >
+            <option value="CREATED_DESC">最新创建</option>
+            <option value="PUBLISHED_DESC">最新发布</option>
+            <option value="DUE_ASC">截止时间从早到晚</option>
+            <option value="DUE_DESC">截止时间从晚到早</option>
+          </select>
+        </label>
 
         {showPendingToggle ? (
           <a

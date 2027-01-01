@@ -10,6 +10,7 @@ export interface UsageMetrics {
   /** 全部已发请求缺少用量时为 null。 */
   cost: number | null;
   p95Ms: number | null;
+  avgLatencyMs?: number | null;
 }
 export interface UsageFeature extends UsageMetrics {
   capability: string;

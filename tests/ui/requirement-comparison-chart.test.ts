@@ -43,7 +43,7 @@ test("不对比时保留本届达标线、未出分与有效零分，不显示�
   assert.equal(html.match(/aria-pressed="true"/g)?.length, 1);
 });
 
-test("两届各用自己的达标线，只有直接可比项成对展示，保留对比届零分", () => {
+test("两届各用自己的达标线，已对应项成对展示，保留对比届零分", () => {
   const html = render({ baseline });
   assert.match(html, /差值 = 2026级 − 2024级/);
   assert.match(html, /2026级达标线 0.68/);
@@ -57,6 +57,22 @@ test("两届各用自己的达标线，只有直接可比项成对展示，保�
   );
   assert.match(html, /role="switch" aria-checked="false"/);
   assert.equal(html.match(/bg-slate-300/g)?.length, 3);
+});
+
+test("跨版仅供参考的已对应项并排显示，缺少对比届成绩不生成虚假柱", () => {
+  const html = render({
+    baseline,
+    rows: [
+      { ...rows[0], hint: "仅供参考" },
+      { ...rows[1], hint: "仅供参考" },
+    ],
+  });
+  assert.match(
+    html,
+    /工程知识，2026级 0.6800 达标，2024级 0.6100 达标，仅供参考/,
+  );
+  assert.match(html, /团队协作，2026级 0.6225 未达标，仅供参考/);
+  assert.doesNotMatch(html, /仅可比项显示两根柱/);
 });
 
 test("达标线相同时合并，反向对比顺序与选择一致", () => {

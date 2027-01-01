@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import {
   ArrowRightLeft,
   ArrowRight,
@@ -10,6 +11,8 @@ import {
   Ellipsis,
   GraduationCap,
   Inbox,
+  Info,
+  CircleAlert,
   MapPin,
   Plus,
   Presentation,
@@ -27,6 +30,7 @@ import {
   dateTime,
   firstLogin,
   isEnabled,
+  schoolAccounts,
   schoolState,
   type Admin,
   type School,
@@ -40,6 +44,7 @@ import {
   Pager,
   Pair,
 } from "./directory-shared";
+import { AccountPager } from "./account-pager";
 
 export function SchoolOverview() {
   const {
@@ -104,7 +109,10 @@ export function SchoolOverview() {
             ))}
           </div>
         </div>
-        <div className="sd-campus-list">
+        <div
+          className="sd-campus-list"
+          key={`${scope}-${directory.page}-${keyword}`}
+        >
           {directory.items.map((school, i) => (
             <button
               key={school.id}
@@ -135,8 +143,8 @@ export function SchoolOverview() {
               )}
             </div>
           )}
-          <Pager {...directory} go={setSchoolPage} />
         </div>
+        <Pager {...directory} go={setSchoolPage} label="学校目录分页" />
       </aside>
       <section className="sd-focus" aria-label="学校信息">
         {selected ? (
@@ -284,15 +292,30 @@ function Overview({ school: s }: { school: School }) {
 }
 
 function Accounts({ school: s }: { school: School }) {
-  const { open, todo, select } = useDirectory();
+  const { open, accountPosition } = useDirectory();
+  const list = useRef<HTMLDivElement>(null);
   if (!s.members.length && !s.pausedAt) return <EmptyAccounts school={s} />;
-  const next = todo.find((item) => item.id !== s.id);
+  const rows = schoolAccounts(s.members, accountPosition);
+  const compact = rows.total > 2;
+  const help = s.pausedAt ? "暂停说明" : s.pending ? s.reason : "交接说明";
   return (
     <div className="cx-tableau">
       <div className="cx-row-title">
-        <strong>
-          {s.pausedAt ? "学校访问已暂停" : s.ready.length + " 位已激活"}
-        </strong>
+        <div className="ac-status">
+          <strong>
+            {s.pausedAt ? "学校访问已暂停" : s.ready.length + " 位已激活"}
+          </strong>
+          {compact && (
+            <button
+              className={"z-link ac-help" + (s.pending ? " pending" : "")}
+              aria-label={help}
+              onClick={() => open({ kind: "journey", school: s })}
+            >
+              {s.pending ? <CircleAlert /> : <Info />}
+              <span>{help}</span>
+            </button>
+          )}
+        </div>
         {s.pausedAt ? (
           <button
             className="z-link"
@@ -310,18 +333,20 @@ function Accounts({ school: s }: { school: School }) {
           </button>
         )}
       </div>
-      <div className="cx-people">
-        {s.members.map((a) => (
+      <div
+        className="cx-people"
+        key={rows.page}
+        ref={list}
+        role="region"
+        aria-label={`本校管理员，第 ${rows.page} 页`}
+        tabIndex={0}
+      >
+        {rows.items.map((a) => (
           <Person key={a.id} school={s} admin={a} />
         ))}
+        {!compact && <Journey school={s} />}
       </div>
-      <Journey school={s} />
-      {next && !s.pending && !s.pausedAt && (
-        <button className="z-link" onClick={() => select(next.id, true)}>
-          <ArrowRight />
-          下一所待处理学校 · {next.name}
-        </button>
-      )}
+      <AccountPager list={list} rows={rows} />
     </div>
   );
 }
@@ -347,8 +372,13 @@ function Person({ admin: a, school: s }: { admin: Admin; school: School }) {
         </span>
       </button>
       <span className="z-faint">
-        {a.lastLoginAt ? "上次登录 " : ""}
-        {dateTime(a.lastLoginAt)}
+        {a.lastLoginAt ? (
+          <>
+            上次登录 <span>{dateTime(a.lastLoginAt)}</span>
+          </>
+        ) : (
+          "尚未登录"
+        )}
       </span>
       <div className="z-actions">
         {!s.pausedAt &&
@@ -373,8 +403,9 @@ function Person({ admin: a, school: s }: { admin: Admin; school: School }) {
     </div>
   );
 }
-function Journey({ school: s }: { school: School }) {
-  const { open, refresh, busy } = useDirectory();
+export function Journey({ school: s }: { school: School }) {
+  const { open, refresh, busy, todo, select, close } = useDirectory();
+  const next = todo.find((item) => item.id !== s.id);
   const waiting = s.enabled.find((a) => a.handoverFromId);
   const source = s.enabled.find((a) => a.id === waiting?.handoverFromId);
   const current = source ?? s.ready[0];
@@ -433,29 +464,49 @@ function Journey({ school: s }: { school: School }) {
   }
   if (!button && !s.pausedAt && unready)
     button = (
-      <button disabled={busy} onClick={() => void refresh()}>
+      <button
+        disabled={busy}
+        onClick={() => {
+          close();
+          void refresh();
+        }}
+      >
         <RefreshCw />
         刷新状态
       </button>
     );
   return (
-    <div className="cx-journey">
-      <div className="z-row">
-        <span className="cx-title">
-          {s.pausedAt ? <CirclePause /> : <ArrowRightLeft />}
-          {title}
-        </span>
-        {button}
-      </div>
-      {step >= 0 && (
-        <div className="cx-steps">
-          {["邀请接任人", "激活账号", "确认交接"].map((value, i) => (
-            <Step key={value} index={i} current={step} title={value} />
-          ))}
+    <>
+      <div className="cx-journey">
+        <div className="z-row">
+          <span className="cx-title">
+            {s.pausedAt ? <CirclePause /> : <ArrowRightLeft />}
+            {title}
+          </span>
+          {button}
         </div>
+        {step >= 0 && (
+          <div className="cx-steps">
+            {["邀请接任人", "激活账号", "确认交接"].map((value, i) => (
+              <Step key={value} index={i} current={step} title={value} />
+            ))}
+          </div>
+        )}
+        <div className="z-faint">{description}</div>
+      </div>
+      {next && !s.pending && !s.pausedAt && (
+        <button
+          className="z-link"
+          onClick={() => {
+            close();
+            select(next.id, true);
+          }}
+        >
+          <ArrowRight />
+          下一所待处理学校 · {next.name}
+        </button>
       )}
-      <div className="z-faint">{description}</div>
-    </div>
+    </>
   );
 }
 function Step({

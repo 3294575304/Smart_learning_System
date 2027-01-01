@@ -37,9 +37,11 @@ export function inspectMappings(plan: Plan) {
 }
 
 // 仅填补空白。已配置或需要修正的权重必须留给用户核对。
-export function syllabusGoals(course: Course, pointId: string) {
+export function syllabusGoals(course: Course, pointId: string, selectedId?: string) {
   const matches =
-    course.syllabusTargets?.filter((t) => t.points.includes(pointId)) ?? [];
+    course.syllabusTargets?.filter((t) =>
+      t.points.includes(pointId) && (selectedId === undefined || t.id === selectedId)
+    ) ?? [];
   if (matches.length !== 1) return [];
   const [target] = matches;
   const exact = course.goals.find((g) => g.id === target.id);

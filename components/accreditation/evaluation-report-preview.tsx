@@ -1,4 +1,5 @@
 "use client";
+import { EvaluationBadge } from "./evaluation-status";
 
 import { useRef, useState } from "react";
 import { Download, FilePlus2 } from "lucide-react";
@@ -257,7 +258,7 @@ export function EvaluationReportDocument(props: Props) {
         <article className="bg-white p-4 text-[13px] leading-6 wrap-anywhere text-slate-700 tabular-nums shadow-sm md:p-7 [&_section]:mt-6">
           <div className="flex flex-wrap items-center justify-between gap-1 border-b border-sky-900 pb-2 text-xs text-slate-600">
             <span>本科教学质量评价</span>
-            <span>{sourceLabel(props)}</span>
+            <EvaluationBadge status={sourceLabel(props)} />
           </div>
           <h3 className="mt-5 text-center text-lg font-bold text-slate-900">
             {plan?.name || state.name}专业毕业要求达成度评价报告

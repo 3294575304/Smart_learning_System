@@ -70,7 +70,7 @@ export function CollegeReturnIssues({
   }
   return (
     <AdminModal
-      title="退回专业补正"
+      title="退回达成度报告补正"
       description={identity}
       open
       size="xl"
@@ -132,13 +132,13 @@ export function CollegeReturnIssues({
                     })
                   }
                 >
-                  {stepLabels.slice(0, 4).map((s, j) => (
-                    <option key={s} value={j + 1}>
-                      0{j + 1} {s}
+                  {stepLabels.slice(1, 4).map((s, j) => (
+                    <option key={s} value={j + 2}>
+                      0{j + 2} {s}
                     </option>
                   ))}
                 </select>
-                {(item.step === 4 || item.step === 1) && (
+                {item.step === 4 && (
                   <select
                     aria-label={"指标点 " + no}
                     className={field}
@@ -152,7 +152,7 @@ export function CollegeReturnIssues({
                     }
                   >
                     <option value="">
-                      {item.step === 4 ? "请选择指标点" : "整个培养方案"}
+                      请选择指标点
                     </option>
                     {points.map((p) => (
                       <option key={p.id} value={p.id}>

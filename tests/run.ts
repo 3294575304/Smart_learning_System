@@ -51,6 +51,7 @@ const testDirectories = [
 // React UI tests must keep the default export condition.
 const serverOnlyTests = new Set([
   "admin/ai-governance-metrics.test.ts",
+  "admin/delivery-readiness.test.ts",
   "super-admin/usage-overview.test.ts",
   "super-admin/usage-reports.test.ts",
   "questions/ai-generation-verification.test.ts",

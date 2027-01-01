@@ -1,17 +1,9 @@
 "use client";
+import { completionPercent,completionLabel } from "@/services/accreditation/course-scope";
+import { EvaluationBadge, StatusIcon } from "@/components/accreditation/evaluation-status";
 
-import { planReviewLabel } from "@/services/accreditation/batch-review";
 import { useMemo, useState } from "react";
-import {
-  AlertTriangle,
-  ArrowRight,
-  CheckCircle2,
-  ClipboardCheck,
-  FileCheck2,
-  GraduationCap,
-  Search,
-  University,
-} from "lucide-react";
+import { ArrowRight, Search } from "lucide-react";
 
 export interface CollegeMajorBoardItem {
   id: string;
@@ -37,19 +29,6 @@ export interface CollegeMajorBoardItem {
 
 type FilterKey = "ALL" | "PENDING" | "ISSUE" | "DONE";
 
-function statusBadgeClass(status: string): string {
-  if (status === "待审核" || status === "院级审核") {
-    return "border-amber-200 bg-amber-50 text-amber-800";
-  }
-  if (status === "已通过" || status === "已发布" || status === "已归档") {
-    return "border-emerald-200 bg-emerald-50 text-emerald-700";
-  }
-  if (status === "已退回") {
-    return "border-rose-200 bg-rose-50 text-rose-700";
-  }
-  return "border-slate-200 bg-slate-50 text-slate-600";
-}
-
 export function CollegeMajorsBoard({
   mode,
   collegeName,
@@ -67,22 +46,20 @@ export function CollegeMajorsBoard({
   const [search, setSearch] = useState("");
 
   const isPending = (m: CollegeMajorBoardItem) =>
-    mode === "plan"
-      ? m.planStatus === "待审核"
-      : m.reportPhase === "院级审核";
+    mode === "plan" ? m.planStatus === "待上传" : m.reportPhase === "院级审核";
 
   const isDone = (m: CollegeMajorBoardItem) =>
     mode === "plan"
-      ? m.planStatus === "已通过"
+      ? m.planStatus === "已配置"
       : m.reportPhase === "已发布" || m.reportPhase === "已归档";
 
   const hasIssue = (m: CollegeMajorBoardItem) => {
     if (mode === "plan") {
-      return m.planIssues > 0 || m.planStatus === "已退回";
+      return m.planStatus === "待核对";
     }
     return (
       (m.minimumAttainment !== null && m.minimumAttainment < m.threshold) ||
-      m.planStatus === "已退回" || m.reportPhase === "已退回"
+      m.reportPhase === "已退回"
     );
   };
 
@@ -96,10 +73,12 @@ export function CollegeMajorsBoard({
       0,
     );
     const belowThreshold = items.filter(
-      (m) => isDone(m) && m.minimumAttainment !== null && m.minimumAttainment < m.threshold,
+      (m) =>
+        isDone(m) &&
+        m.minimumAttainment !== null &&
+        m.minimumAttainment < m.threshold,
     ).length;
-    const pct =
-      totalCourses > 0 ? Math.round((receivedCourses / totalCourses) * 100) : 0;
+    const pct = completionPercent(receivedCourses,totalCourses);
     return {
       total: items.length,
       pending,
@@ -132,157 +111,76 @@ export function CollegeMajorsBoard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, filter, search, mode]);
 
-  const kpis =
-    mode === "plan"
-      ? [
-          {
-            label: "本院在评专业",
-            value: `${stats.total} 个`,
-            hint: `${collegeName} · ${cycleName}`,
-            tone: "text-slate-900",
-            icon: University,
-            iconClass: "bg-sky-50 text-sky-700",
-          },
-          {
-            label: "待复核方案",
-            value: `${stats.pending} 个`,
-            hint: "点击下方卡片进入审核",
-            tone: stats.pending > 0 ? "text-amber-700" : "text-slate-900",
-            icon: FileCheck2,
-            iconClass: "bg-amber-50 text-amber-700",
-          },
-          {
-            label: "已通过方案",
-            value: `${stats.done} 个`,
-            hint: "方案通过后可开展达成发布",
-            tone: "text-emerald-700",
-            icon: CheckCircle2,
-            iconClass: "bg-emerald-50 text-emerald-700",
-          },
-          {
-            label: "含异常 / 退回修订",
-            value: `${stats.issues} 个`,
-            hint: "权重异常、待核对或已退回",
-            tone: stats.issues > 0 ? "text-rose-700" : "text-slate-500",
-            icon: AlertTriangle,
-            iconClass: "bg-rose-50 text-rose-700",
-          },
-        ]
-      : [
-          {
-            label: "本院在评专业",
-            value: `${stats.total} 个`,
-            hint: `${collegeName} · ${cycleName}`,
-            tone: "text-slate-900",
-            icon: University,
-            iconClass: "bg-sky-50 text-sky-700",
-          },
-          {
-            label: "待院级终审发布",
-            value: `${stats.pending} 个`,
-            hint: "专业已送审等待发布归档",
-            tone: stats.pending > 0 ? "text-amber-700" : "text-slate-900",
-            icon: ClipboardCheck,
-            iconClass: "bg-amber-50 text-amber-700",
-          },
-          {
-            label: "全院有效课程归集",
-            value: `${stats.pct}%`,
-            hint: `${stats.receivedCourses} / ${stats.totalCourses} 门课程`,
-            tone: "text-sky-700",
-            icon: GraduationCap,
-            iconClass: "bg-sky-50 text-sky-700",
-          },
-          {
-            label: "已发布 / 低于阈值",
-            value: `${stats.done} / ${stats.belowThreshold}`,
-            hint: "仅统计已发布或已归档的报告",
-            tone: stats.belowThreshold > 0 ? "text-rose-700" : "text-emerald-700",
-            icon: CheckCircle2,
-            iconClass:
-              stats.belowThreshold > 0
-                ? "bg-rose-50 text-rose-700"
-                : "bg-emerald-50 text-emerald-700",
-          },
-        ];
-
   return (
     <div className="space-y-4">
-      {/* 1. 全院 4 张总览 KPI */}
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        {kpis.map((k) => (
-          <div
-            key={k.label}
-            className="flex items-start justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs"
-          >
-            <div className="min-w-0">
-              <div className="text-xs font-semibold text-slate-500">
-                {k.label}
-              </div>
-              <div
+      <div className="space-y-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+          <h2 className="font-semibold text-slate-800">
+            {collegeName} · {cycleName}
+          </h2>
+          {mode === "overview" && (
+            <span className="tabular-nums">
+              支撑课程报送 {stats.receivedCourses} / {stats.totalCourses} 门次
+              {stats.totalCourses > 0 && "（" + stats.pct + "%）"} ·
+              已发布或归档中低于阈值 {stats.belowThreshold} 个专业
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                ["ALL", `全部专业 (${stats.total})`],
+                [
+                  "PENDING",
+                  `${mode === "plan" ? "待上传" : "待审核发布"} (${stats.pending})`,
+                ],
+                [
+                  "ISSUE",
+                  `${mode === "plan" ? "待核对" : "需关注异常"} (${stats.issues})`,
+                ],
+                [
+                  "DONE",
+                  `${mode === "plan" ? "已配置" : "已发布/归档"} (${stats.done})`,
+                ],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={filter === key}
+                onClick={() => setFilter(key)}
                 className={
-                  "mt-1.5 text-2xl font-extrabold tabular-nums " + k.tone
+                  "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition " +
+                  (filter === key
+                    ? "bg-sky-700 text-white"
+                    : "bg-white text-slate-600 ring-1 ring-slate-200/80 hover:text-slate-900")
                 }
               >
-                {k.value}
-              </div>
-              <div className="mt-1 truncate text-[11px] text-slate-400">
-                {k.hint}
-              </div>
-            </div>
-            <k.icon
-              className={"size-9 shrink-0 rounded-xl p-2 " + k.iconClass}
+                {key !== "ALL" && (
+                  <StatusIcon
+                    status={key === "DONE" ? "已通过" : key === "ISSUE" ? "待核对" : mode === "plan" ? "待上传" : "院级审核"}
+                    selected={filter === key}
+                  />
+                )}
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative max-w-full">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="搜索专业名称或管理员…"
+              aria-label="搜索专业名称、版本或管理员"
+              className="w-56 max-w-full rounded-xl border border-slate-200 bg-slate-50/70 py-1.5 pr-3 pl-8 text-xs outline-none focus:border-sky-500 focus:bg-white"
             />
           </div>
-        ))}
-      </div>
-
-      {/* 2. 状态筛选与搜索条 */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white px-4 py-3 shadow-xs">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(
-            [
-              ["ALL", `全部专业 (${stats.total})`],
-              [
-                "PENDING",
-                `${mode === "plan" ? "待复核" : "待审核发布"} (${stats.pending})`,
-              ],
-              ["ISSUE", `需关注异常 (${stats.issues})`],
-              [
-                "DONE",
-                `${mode === "plan" ? "已通过" : "已发布/归档"} (${stats.done})`,
-              ],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setFilter(key)}
-              className={
-                "rounded-lg px-3 py-1.5 text-xs font-semibold transition " +
-                (filter === key
-                  ? "bg-slate-900 text-white"
-                  : "bg-slate-100 text-slate-600 hover:bg-sky-50 hover:text-sky-800")
-              }
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="搜索专业名称或管理员…"
-            className="w-56 rounded-xl border border-slate-200 bg-slate-50/70 py-1.5 pr-3 pl-8 text-xs outline-none focus:border-sky-500 focus:bg-white"
-          />
         </div>
       </div>
-
-      {/* 3. 方案 A：多专业双轨卡片网格 */}
       {visibleItems.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-200 bg-white py-12 text-center text-sm text-slate-400">
           当前筛选条件下暂无匹配的专业
@@ -290,23 +188,17 @@ export function CollegeMajorsBoard({
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {visibleItems.map((m) => {
-            const pct =
-              m.totalCourses > 0
-                ? Math.round((m.receivedCourses / m.totalCourses) * 100)
-                : 0;
+            const pct = completionPercent(m.receivedCourses,m.totalCourses);
             const low =
-              m.minimumAttainment !== null &&
-              m.minimumAttainment < m.threshold;
+              m.minimumAttainment !== null && m.minimumAttainment < m.threshold;
             const pending = isPending(m);
-            const focusStatus =
-              mode === "plan" ? m.planStatus : m.reportPhase;
+            const reportStatus = m.progress ?? m.reportPhase;
+            const focusStatus = mode === "plan" ? m.planStatus : reportStatus;
             const ctaLabel =
               mode === "plan"
-                ? m.planStatus === "待审核"
-                  ? "立即审核方案"
-                  : "查看培养方案"
+                ? "查看培养方案"
                 : m.reportPhase === "院级审核"
-                  ? "立即审核发布"
+                  ? "查看审核详情"
                   : "进入达成度看板";
 
             return (
@@ -335,52 +227,36 @@ export function CollegeMajorsBoard({
                           : "空缺"}
                       </p>
                     </div>
-                    <span
-                      className={
-                        "shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-bold " +
-                        statusBadgeClass(focusStatus)
-                      }
-                    >
-                      {mode === "plan" ? planReviewLabel(focusStatus,m.reportPhase) : m.progress ?? focusStatus}
-                    </span>
+                    <EvaluationBadge status={focusStatus} className="shrink-0">
+                      {mode === "overview" && m.reviewVersion ? "V" + m.reviewVersion + " · " : ""}
+                      {focusStatus}
+                    </EvaluationBadge>
                   </div>
 
-                  {/* 双阶段状态对照条 */}
-                  <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50/90 p-2.5 text-xs">
-                    <div>
-                      <div className="text-[11px] text-slate-400">
-                        ① 培养方案
-                      </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1 font-semibold text-slate-800">
-                        <span>{planReviewLabel(m.planStatus,m.reportPhase)}</span>
-                        {m.planIssues > 0 && (
-                          <span className="text-[11px] text-rose-600">
-                            · {m.planIssues} 异常
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-[11px] text-slate-400">
-                        ② 达成度报告{m.reviewVersion ? " V"+m.reviewVersion : ""}
-                      </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1 font-semibold text-slate-800">
-                        <span>{m.progress ?? m.reportPhase}</span>
-                        {low && (
-                          <span className="text-[11px] text-rose-600">
-                            · 低于阈值
-                          </span>
-                        )}
-                      </div>
-                    </div>
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                    {mode === "plan" ? (
+                      <span className="inline-flex flex-wrap items-center gap-1.5">
+                        达成度报告{m.reviewVersion ? " V" + m.reviewVersion : ""}
+                        <EvaluationBadge status={reportStatus} compact />
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5">
+                        培养方案 <EvaluationBadge status={m.planStatus} compact />
+                      </span>
+                    )}
+                    {m.planIssues > 0 && (
+                      <span className="text-amber-800">
+                        方案待核对 {m.planIssues} 项
+                      </span>
+                    )}
+                    {low && <span className="text-rose-700">低于阈值</span>}
                   </div>
-
                   {/* 课程归集条 + 最低达成度 */}
                   <div className="space-y-1.5 text-xs">
                     <div className="flex items-center justify-between">
                       <span className="text-slate-500">支撑课程报送</span>
                       <span className="font-semibold text-slate-700 tabular-nums">
-                        {m.receivedCourses} / {m.totalCourses} 门（{pct}%）
+                        {m.receivedCourses} / {m.totalCourses} 门（{completionLabel(m.receivedCourses,m.totalCourses)}）
                       </span>
                     </div>
                     <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
@@ -403,9 +279,10 @@ export function CollegeMajorsBoard({
                               : "text-emerald-700")
                         }
                       >
-                        {m.minimumAttainment !== null
-                          ? m.minimumAttainment.toFixed(4) + (m.trial ? "（试算）" : "")
-                          : "待完成"}
+                        {m.minimumAttainment !== null ? m.minimumAttainment.toFixed(4) : "待完成"}
+                        {m.minimumAttainment !== null && m.trial && (
+                          <EvaluationBadge status="试算" compact className="ml-1" />
+                        )}
                       </span>
                     </div>
                   </div>
@@ -415,7 +292,7 @@ export function CollegeMajorsBoard({
                   <span className="text-slate-400 tabular-nums">
                     {m.pointCount} 指标点 · 已通过 {m.reviewedCourses} 门
                   </span>
-                  <span className="inline-flex items-center gap-1 font-bold text-sky-700 group-hover:translate-x-0.5 transition">
+                  <span className="inline-flex items-center gap-1 font-bold text-sky-700 transition group-hover:translate-x-0.5">
                     {m.cycleId ? ctaLabel : "本专业暂无所选批次"}
                     <ArrowRight className="size-3.5" />
                   </span>

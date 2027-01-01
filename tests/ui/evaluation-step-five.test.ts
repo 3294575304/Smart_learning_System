@@ -30,6 +30,7 @@ function render(
   overrides: Partial<Cycle> = {},
   allowSubmit = true,
   userId = "major",
+  workbenchStep?: number,
 ) {
   const cycle: Cycle = {
     id: "2026",
@@ -85,11 +86,49 @@ function render(
       save: async () => true,
       locate: () => {},
       userId,
+      workbench: workbenchStep
+        ? {
+            step: workbenchStep,
+            onReview: () => {},
+            connected: true,
+            preview: () => {},
+            blocked: false,
+          }
+        : undefined,
     }),
   );
   assert.deepEqual(state, before);
   return html;
 }
+
+test("专业工作台只显示一条报告进度，送审和撤回入口仅在第五步开放", () => {
+  for (const step of [1, 2, 3, 4, 5]) {
+    const draft = render({}, true, "major", step);
+    const waitingReview = render(waiting, true, "major", step);
+    for (const page of [draft, waitingReview]) {
+      assert.equal(page.match(/达成度审核进度/g)?.length, 1);
+      assert.equal(page.match(/审核记录/g)?.length, 1);
+      assert.match(page, /专业提交.*学院复核.*审核发布.*手动归档/);
+      assert.doesNotMatch(page, /培养方案审批|方案送审|课程院级审核状态/);
+    }
+    assert.equal(draft.includes("提交毕业要求达成度审核"), step === 5);
+    assert.equal(waitingReview.includes("撤回送审"), step === 5);
+  }
+  assert.doesNotMatch(render(waiting, true, "other", 5), /撤回送审/);
+  assert.doesNotMatch(render({}, false, "major", 5), /提交毕业要求达成度审核/);
+  assert.match(
+    render({ ...waiting, attainment: accepted }, true, "major", 5),
+    /学院复核中/,
+  );
+  assert.match(
+    render({ locked: true, phase: "已发布" }, true, "major", 5),
+    /已归档/,
+  );
+  assert.doesNotMatch(
+    render({ locked: true, phase: "历史补录" }, false, "major", 5),
+    /达成度审核进度/,
+  );
+});
 
 test("第五步按核对进度开放草稿和送审，低于阈值可以如实送审", () => {
   const draft = render();

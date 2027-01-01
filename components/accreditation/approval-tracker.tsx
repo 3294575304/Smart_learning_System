@@ -8,6 +8,8 @@ import {
   LockKeyhole,
   MessageSquareWarning,
 } from "lucide-react";
+import { ReviewProgress } from "./review-progress";
+import { EvaluationBadge } from "./evaluation-status";
 import { EvaluationReportEntry } from "./evaluation-report-entry";
 import type { Report } from "@/services/accreditation/calculation.mjs";
 import { adminConfirm, adminPrompt } from "@/components/ui/admin-dialog";
@@ -72,12 +74,32 @@ function approvalSummary(
       status: "已退回" + version,
       hint: cycle.reportReturnReason || "请根据学院意见补正后重新提交。",
     };
+  if (review?.revocationReason)
+    return {
+      variant: "draft" as const,
+      Icon: MessageSquareWarning,
+      title: "学院已撤销发布",
+      status: "可编辑",
+      hint:
+        review.revocationReason +
+        "。原成绩和审核记录已保留。可在第一、二步重新上传培养方案和教学大纲，修改后请重新送审。",
+    };
   const low = report.requirements.filter(
     (r) => r.value != null && r.value < threshold,
   ).length;
   const instructions = low
     ? low + " 项毕业要求未达标，请按实际结果送审。"
     : "请核对达成度结果后提交学院复核。";
+  // 课程报送、来源、权重和出分问题由当前步骤统一提示。审批区保留独立的送审限制。
+  const reviewBlocks = flow.issues.filter(
+    (text) =>
+      ![
+        "支撑课程未报送齐全",
+        "成绩来源待核对",
+        "支撑等级待核对",
+        "毕业要求尚未全部出分",
+      ].includes(text),
+  );
   return {
     variant: "draft" as const,
     Icon: ClipboardCheck,
@@ -85,7 +107,7 @@ function approvalSummary(
     status: review?.withdrawn ? "已撤回" : ready ? "待送审" : "草稿",
     hint: ready
       ? instructions + "报告草稿仅供核对。"
-      : flow.issues.join("、") || "请先完成材料核对，确认试算结果后再送审。",
+      : reviewBlocks.join("、") || "完成材料核对后，可在第五步提交学院复核。",
   };
 }
 
@@ -99,6 +121,7 @@ export function ApprovalTracker({
   save,
   allowSubmit,
   locate,
+  workbench,
 }: {
   state: State;
   cycle: Cycle;
@@ -109,6 +132,13 @@ export function ApprovalTracker({
   save: (input: Record<string, unknown>) => Promise<boolean>;
   allowSubmit: boolean;
   locate: () => void;
+  workbench?: {
+    step: number;
+    onReview: () => void;
+    connected: boolean;
+    preview: () => void;
+    blocked: boolean;
+  };
 }) {
   const [asking, setAsking] = useState(false);
   const review = cycle.attainment;
@@ -176,13 +206,124 @@ export function ApprovalTracker({
     canWithdraw,
   );
   const final = variant === "published" || variant === "historical";
+  const actions = (
+    <div className="ml-auto flex flex-wrap items-center gap-2">
+      {flow.reportReturned && (
+        <button
+          type="button"
+          disabled={busy}
+          className={btn}
+          onClick={() => locate()}
+        >
+          定位问题
+        </button>
+      )}
+      {(final || flow.submitted || ready) && (
+        <EvaluationReportEntry
+          state={state}
+          cycle={cycle}
+          report={report}
+          variant={variant}
+          primary={final || flow.submitted}
+        />
+      )}
+      {variant === "published" && (
+        <>
+          <button
+            type="button"
+            disabled
+            title="报告生成功能暂未开放"
+            className={
+              btn +
+              " inline-flex min-h-9 cursor-not-allowed items-center gap-1.5"
+            }
+          >
+            <FilePlus2 aria-hidden className="size-4" />
+            生成评价报告
+          </button>
+          <button
+            type="button"
+            disabled
+            title="报告下载功能暂未开放"
+            className={
+              btn +
+              " inline-flex min-h-9 cursor-not-allowed items-center gap-1.5"
+            }
+          >
+            <Download aria-hidden className="size-4" />
+            下载报告
+          </button>
+        </>
+      )}
+      {canWithdraw && (
+        <button
+          type="button"
+          disabled={busy || asking}
+          className={btn}
+          onClick={() => void act(true)}
+        >
+          撤回送审
+        </button>
+      )}
+      {ready && (
+        <button
+          type="button"
+          className="rounded-lg bg-sky-700 px-4 py-2 font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
+          disabled={busy || asking}
+          onClick={() => void act()}
+        >
+          {flow.reportReturned
+            ? "补充说明并重新提交"
+            : "提交毕业要求达成度审核"}
+        </button>
+      )}
+    </div>
+  );
+  if (workbench && !flow.historical) {
+    const showPreview =
+      workbench.step !== 5 && (ready || flow.submitted || flow.published);
+    const instruction =
+      flow.reportReturned && review?.returnIssues?.length
+        ? "请逐项核对下方的 " +
+          review.returnIssues.length +
+          " 条退回意见，补正后重新提交。"
+        : flow.submitted && review?.acceptedAt && !flow.reviewDone
+          ? "学院已确认 " +
+            flow.reviewCount +
+            " / " +
+            report.requirements.length +
+            " 项毕业要求。"
+          : hint;
+    return (
+      <ReviewProgress
+        cycle={cycle}
+        flow={flow}
+        connected={workbench.connected}
+        onReview={workbench.onReview}
+        hint={instruction}
+      >
+        {workbench.step === 5 ? (
+          actions
+        ) : showPreview ? (
+          <button
+            type="button"
+            disabled={workbench.blocked || busy}
+            className={btn}
+            onClick={workbench.preview}
+          >
+            查看达成度报告
+          </button>
+        ) : null}
+      </ReviewProgress>
+    );
+  }
 
   return (
     <div
       className={
         "flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 text-xs " +
         (flow.reportReturned
-          ? "border-amber-200 bg-amber-50 text-amber-900"
+          ? "border-rose-200 bg-rose-50 text-rose-900"
           : "border-sky-200/80 bg-linear-to-r from-sky-50 to-white text-slate-600")
       }
     >
@@ -191,7 +332,7 @@ export function ApprovalTracker({
           className={
             "hidden size-12 shrink-0 place-items-center rounded-xl sm:grid " +
             (flow.reportReturned
-              ? "bg-amber-100 text-amber-800"
+              ? "bg-rose-100 text-rose-800"
               : "bg-sky-100 text-sky-700")
           }
         >
@@ -200,88 +341,12 @@ export function ApprovalTracker({
         <div className="min-w-0" aria-live="polite">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base font-bold text-slate-900">{title}</h2>
-            <span
-              className={
-                "rounded-md px-2 py-1 text-[11px] font-semibold " +
-                (final
-                  ? "bg-emerald-50 text-emerald-800"
-                  : flow.reportReturned
-                    ? "bg-amber-100 text-amber-900"
-                    : "bg-sky-100 text-sky-800")
-              }
-            >
-              {status}
-            </span>
+            <EvaluationBadge status={status} />
           </div>
           <p className="mt-1 leading-5 wrap-anywhere">{hint}</p>
         </div>
       </div>
-      <div className="ml-auto flex flex-wrap items-center gap-2">
-        {flow.reportReturned && (
-          <button type="button" className={btn} onClick={()=>locate()}>
-            定位问题
-          </button>
-        )}
-        {(final || flow.submitted || ready) && (
-          <EvaluationReportEntry
-            state={state}
-            cycle={cycle}
-            report={report}
-            variant={variant}
-            primary={final || flow.submitted}
-          />
-        )}
-        {variant === "published" && (
-          <>
-            <button
-              type="button"
-              disabled
-              title="报告生成功能暂未开放"
-              className={
-                btn +
-                " inline-flex min-h-9 cursor-not-allowed items-center gap-1.5"
-              }
-            >
-              <FilePlus2 aria-hidden className="size-4" />
-              生成评价报告
-            </button>
-            <button
-              type="button"
-              disabled
-              title="报告下载功能暂未开放"
-              className={
-                btn +
-                " inline-flex min-h-9 cursor-not-allowed items-center gap-1.5"
-              }
-            >
-              <Download aria-hidden className="size-4" />
-              下载报告
-            </button>
-          </>
-        )}
-        {canWithdraw && (
-          <button
-            type="button"
-            disabled={busy || asking}
-            className={btn}
-            onClick={() => void act(true)}
-          >
-            撤回送审
-          </button>
-        )}
-        {ready && (
-          <button
-            type="button"
-            className="rounded-full bg-gradient-to-r from-indigo-600 to-sky-600 px-4 py-2.5 font-bold text-white disabled:opacity-50"
-            disabled={busy || asking}
-            onClick={() => void act()}
-          >
-            {flow.reportReturned
-              ? "补充说明并重新提交"
-              : "提交毕业要求达成度审核"}
-          </button>
-        )}
-      </div>
+      {actions}
     </div>
   );
 }

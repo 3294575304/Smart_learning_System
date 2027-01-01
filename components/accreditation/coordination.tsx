@@ -1,4 +1,5 @@
 "use client";
+import { EvaluationBadge } from "./evaluation-status";
 import { previewMinimum } from "@/services/accreditation/helpers";
 import { useState } from "react";
 import type { readAccreditation } from "@/services/accreditation/service";
@@ -232,7 +233,7 @@ export function Coordination({
                   <b>
                     {t.course} ·{" "}
                     {partners.find((x) => x.id === t.collegeId)?.name} ·{" "}
-                    {t.status}
+                    <EvaluationBadge status={t.status} />
                   </b>{" "}
                   {t.sourceName}
                   {t.classroomNames?.length

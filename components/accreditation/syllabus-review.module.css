@@ -1,0 +1,217 @@
+.review {
+  container: syllabus / inline-size;
+  min-width: 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: white;
+  overflow: hidden;
+  color: #334155;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.split {
+  display: grid;
+  grid-template-columns: 242px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 496px;
+}
+.side {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid #e2e8f0;
+  padding: 14px 11px 6px;
+}
+.list,
+.region {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+  padding-right: 5px;
+}
+.list {
+  display: grid;
+  grid-auto-rows: max-content;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  align-content: start;
+  scroll-padding: 4px;
+}
+.side button.course {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #334155;
+  padding: 6px 8px;
+  text-align: left;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.course span:first-child {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.side button.course:hover {
+  background: #f8fafc;
+}
+.side button.course[aria-pressed="true"] {
+  background: #eff6ff;
+  border-color: #bae6fd;
+  color: #0369a1;
+  font-weight: 700;
+}
+.side button.course:focus-visible {
+  outline-offset: -3px;
+}
+.page {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid #e2e8f0;
+  padding-top: 6px;
+  margin-top: 6px;
+}
+.detail {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 0;
+  min-width: 0;
+  padding: 14px 12px 12px 18px;
+}
+.region {
+  overflow-wrap: anywhere;
+}
+.map {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) 18px minmax(0, 1fr) 68px 73px;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  font-size: 12px;
+}
+.map + .map {
+  border-top: 1px solid #e2e8f0;
+}
+.head {
+  background: #f8fafc;
+  color: #475569;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  font-weight: 600;
+}
+.weight {
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.status {
+  justify-self: center;
+  font-size: 11px;
+  border-radius: 6px;
+  padding: 3px 6px;
+  font-weight: 600;
+}
+.mobile {
+  display: none;
+}
+@container syllabus (max-width:900px) {
+  .split {
+    grid-template-columns: 205px minmax(0, 1fr);
+  }
+  .side {
+    padding: 12px 8px 6px;
+  }
+  .detail {
+    padding: 12px;
+  }
+  .map {
+    grid-template-columns: minmax(0, 1.35fr) 14px minmax(0, 1fr) 56px 62px;
+    gap: 5px;
+    padding-inline: 9px;
+  }
+}
+@container syllabus (max-width:760px) {
+  .map {
+    grid-template-columns: minmax(0, 1.35fr) 14px minmax(0, 1fr) 64px;
+  }
+  .head {
+    display: none;
+  }
+  .head + .map {
+    border: 0;
+  }
+  .map > div:first-child {
+    grid-row: 1/3;
+  }
+  .weight {
+    grid-column: 3;
+    grid-row: 2;
+    text-align: left;
+    color: #475569;
+  }
+  .weight:before {
+    content: "权重 ";
+  }
+  .status {
+    grid-column: 4;
+    grid-row: 1;
+  }
+}
+@container syllabus (max-width:660px) {
+  .split {
+    height: auto;
+    display: block;
+  }
+  .side {
+    display: block;
+    border-right: 0;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 10px 12px;
+  }
+  .list,
+  .page {
+    display: none;
+  }
+  .mobile {
+    display: block;
+    width: 100%;
+    text-overflow: ellipsis;
+  }
+  .detail {
+    grid-template-rows: auto auto auto;
+  }
+  .region {
+    overflow-y: visible;
+    padding-right: 0;
+    scrollbar-gutter: auto;
+  }
+}
+@container syllabus (max-width:420px) {
+  .map {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+  }
+  .map > div:first-child {
+    grid-row: 1;
+  }
+  .map > svg {
+    display: none;
+  }
+  .status {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: start;
+  }
+  .weight {
+    grid-column: 2;
+    grid-row: 2;
+  }
+}

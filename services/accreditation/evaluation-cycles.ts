@@ -1,7 +1,7 @@
+import { courseMaterials } from "./course-scope";
 import { AccreditationError } from "./errors";
 import {
   courseProgress,
-  resolveCycleApproval,
   resolveCyclePlan,
 } from "./helpers";
 import type { Action, Cycle, Plan, State } from "./schemas";
@@ -94,15 +94,14 @@ export function isEvaluationReadOnly(cycle: Cycle) {
 export function resumeEvaluationStep(state: State, cycle: Cycle) {
   if (
     isEvaluationReadOnly(cycle) ||
-    cycle.phase === "已退回" ||
-    resolveCycleApproval(state, cycle)?.status === "待审核"
+    cycle.phase === "已退回"
   )
     return 5;
   const plan = resolveCyclePlan(state, cycle);
   if (awaitingPlan(plan)) return 1;
   const progress = courseProgress(plan, cycle);
   if (progress.complete) return 4;
-  if (progress.received || plan.courses.every((c) => c.syllabusTargets?.length))
+  if (progress.received || (progress.total && !courseMaterials(plan,cycle).missingSyllabusCourses.length))
     return 3;
   if (
     cycle.copiedFromCycleId ||

@@ -14,19 +14,19 @@ export function reviewFindings(
   blocks: Map<string, string>,
 ) {
   const items: Issue[] = [];
-  if (!s.planUploaded) return [{step:1 as const,reason:"待上传培养方案"}];
+  if (!s.planUploaded) return items;
   for (const p of state.points) {
     const sum = p.supports.reduce((v, a) => v + a.weight, 0);
     if (Math.abs(sum - 1) > 1e-6)
       items.push({
-        step: 1,
+        step: 4,
         pointId: p.id,
         reason: "课程权重合计为 " + sum.toFixed(6) + "，请核对",
       });
     for (const a of p.supports)
       if (a.level === "待核对")
         items.push({
-          step: 1,
+          step: 4,
           course: a.course,
           pointId: p.id,
           reason: "支撑等级待核对",
@@ -91,8 +91,8 @@ export function ReviewFindings({
           onChange={(e) => setFilter(Number(e.target.value))}
         >
           <option value={0}>全部步骤</option>
-          {stepLabels.slice(0, 4).map((label, i) => (
-            <option key={label} value={i + 1}>
+          {stepLabels.slice(1, 4).map((label, i) => (
+            <option key={label} value={i + 2}>
               {label}
             </option>
           ))}
@@ -166,7 +166,7 @@ export function CollegeReviewMaterials({
   const mappings = useMemo(() => inspectMappings(state), [state]);
   const contains = (text: string) =>
     text.toLowerCase().includes(q.toLowerCase().trim());
-  const issues = items.filter((i) => i.step === step);
+  const issues = items.filter((i) => i.step === (step === 1 ? 4 : step));
   const courses = state.courses.filter(
     (c) =>
       (!only || issues.some((i) => i.course === c.name)) &&
@@ -240,17 +240,6 @@ export function CollegeReviewMaterials({
                       权重和 {Number(sum.toFixed(6))}
                       {Math.abs(sum - 1) > 1e-6 && " · 异常"}
                     </span>
-                    {onReturn && (
-                      <button
-                        disabled={busy}
-                        className="text-rose-700"
-                        onClick={() =>
-                          onReturn([{ step: 1, pointId: p.id, reason: "" }])
-                        }
-                      >
-                        退回此项
-                      </button>
-                    )}
                   </div>
                   <p>
                     {p.description}

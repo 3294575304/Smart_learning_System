@@ -131,7 +131,6 @@ test("P0-2: 届次独立方案解析与校级合规扫描优先读取 cycle.plan
     majorName: "计算机科学与技术",
     state: baseState,
     plan: effPlan,
-    approvalStatus: effApproval?.status,
     cycleId: "2027",
     minimumAttainment: 0.72,
   });
@@ -247,7 +246,7 @@ test("报送只统计本届次有效课程，已绑定未同步不等于已入�
 test("课程全通过后，待外院确认、学籍异常和来源变化仍需独立检查",()=>{
  const state=createPlan(computerSeed);
  const cycle=state.cycles[0];
- state.approval={status:"已通过",submittedBy:"a",by:"b",reason:"ok"};
+ state.approval={status:"待审核",by:"a",reason:"历史方案送审"};
  state.points=state.points.slice(0,1);
  const statuses=Object.fromEntries(state.courses.map(c=>[c.name,"通过"]));
  const report={ready:true,requirements:[],points:[],issues:0,minimum:0.7};

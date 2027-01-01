@@ -9,7 +9,11 @@ import type { ReviewSelection } from "@/services/accreditation/point-review";
 
 Object.assign(globalThis, { React });
 
-function render(selection: Partial<ReviewSelection> = {}, locked = false) {
+function render(
+  selection: Partial<ReviewSelection> = {},
+  locked = false,
+  courseCount = 1,
+) {
   const plan: Plan = {
     name: "计算机",
     version: "方案",
@@ -48,6 +52,17 @@ function render(selection: Partial<ReviewSelection> = {}, locked = false) {
     scores: { 数学: { "OBJ-1": 0.8, "OBJ-2": 0.65 } },
     submitted: { 数学: "2026-01-01" },
   };
+  if (courseCount > 1) {
+    const point = plan.points[1];
+    point.supports[0].weight = 1 / courseCount;
+    for (let i = 2; i <= courseCount; i++) {
+      const name = "数学" + i;
+      plan.courses.push({ ...plan.courses[0], name });
+      point.supports.push({ ...point.supports[0], course: name });
+      cycle.scores[name] = cycle.scores["数学"];
+      cycle.submitted[name] = cycle.submitted["数学"];
+    }
+  }
   return renderToStaticMarkup(
     React.createElement(PointReviewTable, {
       plan,
@@ -89,4 +104,29 @@ test("冻结届次保留查看入口且隐藏所有编辑控件，空结果可�
   const none = render({ query: "未找到的课程" });
   assert.match(none, /清除筛选/);
   assert.doesNotMatch(none, /<table\b/);
+});
+
+test("只剩一项毕业要求仍保留目录，单门课程直接展示算式", () => {
+  const html = render({ query: "问题分析" });
+  const directory = html.match(/<aside\b[\s\S]*?<\/aside>/)?.[0] ?? "";
+  assert.match(directory, /毕业要求目录/);
+  assert.equal(directory.match(/<button\b/g)?.length, 1);
+  assert.match(directory, /aria-pressed="true"/);
+  assert.match(directory, /问题分析/);
+  assert.match(html, /OBJ-1\s+0\.8000 × 100% =/);
+  assert.doesNotMatch(html, /均分权重/);
+});
+
+test("切换指标点按当前支撑课程数显示明细，长表保留合计和计算入口", () => {
+  for (const count of [2, 7, 14]) {
+    const html = render({ pointId: "1-2" }, false, count);
+    assert.ok(html.includes("当前支撑课程 " + count + " 门"));
+    assert.equal(html.match(/支撑权重百分比/g)?.length, count);
+    assert.match(html, /均分权重/);
+    assert.match(html, /<tfoot\b[\s\S]*?100%[\s\S]*?0\.6500[\s\S]*?<\/tfoot>/);
+    assert.match(html, /aria-haspopup="dialog"[^>]*>计算明细/);
+    const other = render({ pointId: "1-1" }, false, count);
+    assert.match(other, /当前支撑课程 1 门/);
+    assert.doesNotMatch(other, /均分权重/);
+  }
 });

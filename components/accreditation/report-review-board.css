@@ -1,0 +1,638 @@
+.obj-review {
+  --or-border: #dce5f0;
+  --or-blue: #036ba7;
+  --or-mute: #526784;
+  --or-tint: #eef7ff;
+  --or-bg: #f5f8fc;
+  width: 100%;
+  container: report-review / inline-size;
+  min-width: 0;
+  color: #17263e;
+  font-size: 13px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+.obj-review button {
+  display: inline-flex;
+  gap: 5px;
+  justify-content: center;
+  align-items: center;
+  min-height: 34px;
+  min-width: 0;
+  padding: 5px 9px;
+  color: var(--or-blue);
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.4;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.obj-review button:enabled:hover {
+  background: var(--or-tint);
+}
+.obj-review button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.obj-review svg {
+  height: 15px;
+  width: 15px;
+  flex: none;
+}
+.obj-review
+  :is(
+    .or-toolbar,
+    .or-tools,
+    .or-filters,
+    .or-layout,
+    .or-cap,
+    .or-title,
+    .or-move,
+    .or-obj,
+    .or-match,
+    .or-actions,
+    .or-options,
+    .or-info,
+    .or-pages,
+    footer,
+    footer > div,
+    nav
+  ) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.obj-review :is(.or-toolbar, .or-cap, .or-move, .or-obj, .or-pages, footer) {
+  justify-content: space-between;
+}
+.obj-review
+  :is(
+    .or-toolbar,
+    .or-tools,
+    .or-title,
+    .or-match,
+    .or-actions,
+    .or-pages,
+    footer
+  ) {
+  flex-wrap: wrap;
+}
+.obj-review .or-toolbar {
+  gap: 10px;
+  margin-block-end: 13px;
+}
+.obj-review .or-tools {
+  gap: 13px;
+}
+.obj-review .or-tools label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--or-border);
+  border-radius: 8px;
+  min-width: 0;
+  width: clamp(185px, 22cqi, 315px);
+  padding-inline: 10px;
+  color: var(--or-mute);
+}
+.obj-review .or-tools label:focus-within {
+  border-color: var(--or-blue);
+}
+.obj-review .or-tools input {
+  border: 0;
+  box-shadow: none;
+  width: 100%;
+  background: transparent;
+  color: #162840;
+  min-width: 0;
+  font-size: 13px;
+  min-height: 36px;
+  padding-block: 6px;
+}
+.obj-review .or-filters {
+  gap: clamp(12px, 2.3cqi, 26px);
+  flex-wrap: wrap;
+}
+.obj-review .or-filters button {
+  padding: 5px 0;
+  color: var(--or-mute);
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+}
+.obj-review .or-filters span {
+  min-width: 20px;
+  font-size: 12px;
+  padding: 2px 5px;
+  border-radius: 6px;
+  background: var(--or-bg);
+}
+.obj-review .or-filters [aria-pressed="true"] {
+  font-weight: 650;
+  color: var(--or-blue);
+  border-color: currentColor;
+}
+.obj-review .or-filters [aria-pressed="true"] span {
+  color: white;
+  background: var(--or-blue);
+}
+.obj-review .or-layout {
+  padding: 3px;
+  background: var(--or-bg);
+  gap: 3px;
+  border-radius: 9px;
+}
+.obj-review .or-layout button {
+  font-size: 12px;
+  color: var(--or-mute);
+  min-height: 31px;
+}
+.obj-review .or-layout [aria-pressed="true"] {
+  background: white;
+  color: var(--or-blue);
+  box-shadow: 0 1px 4px #132e531a;
+  font-weight: 650;
+}
+.obj-review :is(.or-split, .or-empty, .or-matrix, .or-panel) {
+  border: 1px solid var(--or-border);
+  border-radius: 11px;
+  overflow: clip;
+  background: white;
+}
+.obj-review .or-split {
+  display: grid;
+  grid-template-columns: clamp(214px, 24%, 310px) minmax(0, 1fr);
+}
+.obj-review aside {
+  min-width: 0;
+  border-inline-end: 1px solid var(--or-border);
+  display: flex;
+  flex-direction: column;
+}
+.obj-review .or-cap {
+  padding: 10px 14px;
+  color: var(--or-mute);
+  background: var(--or-bg);
+  border-bottom: 1px solid var(--or-border);
+  font-size: 12px;
+  font-weight: 600;
+}
+.obj-review .or-scroll {
+  flex: 1 1 0;
+  min-height: 347px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: #bdcbdb transparent;
+}
+.obj-review .or-scroll button {
+  display: flex;
+  width: 100%;
+  min-height: 38px;
+  margin-bottom: 3px;
+  border: 1px solid transparent;
+  justify-content: space-between;
+  color: #23364d;
+  text-align: start;
+  font-weight: 480;
+  overflow-wrap: anywhere;
+  padding-inline: 8px;
+}
+.obj-review .or-scroll button[aria-pressed="true"] {
+  background: var(--or-tint);
+  color: var(--or-blue);
+  border-color: #b4defc;
+  font-weight: 650;
+}
+.obj-review .or-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+  font-size: 12px;
+  color: #06745c;
+  font-weight: 600;
+}
+.obj-review .or-move {
+  border-top: 1px solid var(--or-border);
+  padding: 6px 10px;
+  gap: 2px;
+  font-size: 12px;
+}
+.obj-review .or-move button {
+  padding-inline: 1px;
+  gap: 2px;
+  font-size: 12px;
+}
+.obj-review .or-phone {
+  display: none;
+}
+.obj-review .or-detail {
+  min-width: 0;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  max-height: 550px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.obj-review .or-title h3 {
+  font-weight: 700;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.obj-review .or-title button {
+  margin-inline-start: auto;
+}
+.obj-review .or-panel {
+  flex: none;
+}
+.obj-review .or-panel .or-cap {
+  padding-inline: 18px;
+}
+.obj-review .or-obj {
+  min-height: 58px;
+  padding: 11px 18px;
+  overflow-wrap: anywhere;
+}
+.obj-review .or-obj + .or-obj {
+  border-top: 1px solid var(--or-border);
+}
+.obj-review .or-obj strong {
+  font-weight: 620;
+  font-size: 14px;
+}
+.obj-review .or-obj .or-value {
+  font-size: 19px;
+  line-height: 1.5;
+  font-weight: 650;
+  color: var(--or-blue);
+}
+.obj-review .or-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  background: #ebfbf4;
+  color: #04745b;
+  border-radius: 6px;
+  font-weight: 550;
+  font-size: 12px;
+  padding: 3px 7px;
+}
+.obj-review .or-badge[data-state="选填"] {
+  background: var(--or-bg);
+  color: var(--or-mute);
+}
+.obj-review .or-badge[data-state="待保存"] {
+  background: var(--or-tint);
+  color: var(--or-blue);
+}
+.obj-review
+  :is(
+    .or-badge:not(
+      [data-state="已保存"],
+      [data-state="待保存"],
+      [data-state="选填"]
+    ),
+    .or-fill,
+    .or-warning
+  ) {
+  background: #fff5e6;
+  color: #955109;
+}
+.obj-review .or-badge svg,
+.obj-review .or-ok svg {
+  width: 13px;
+  height: 13px;
+}
+.obj-review button.or-fill {
+  padding: 3px 9px;
+  min-height: 29px;
+  border: 1px dashed #dca264;
+  font-size: 12px;
+}
+.obj-review .or-detail .or-actions {
+  margin-block-start: auto;
+}
+.obj-review .or-actions {
+  justify-content: flex-end;
+}
+.obj-review .or-match {
+  font-size: 12px;
+  color: var(--or-mute);
+  overflow-wrap: anywhere;
+}
+.obj-review .or-match label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+}
+.obj-review .or-match select,
+.obj-review .or-phone select {
+  min-width: 0;
+  max-width: 100%;
+  padding: 7px;
+  border-radius: 7px;
+  border: 1px solid var(--or-border);
+  color: #23364d;
+}
+.obj-review .or-info,
+.obj-review .or-none,
+.obj-review small {
+  font-size: 12px;
+  color: var(--or-mute);
+  overflow-wrap: anywhere;
+}
+.obj-review small {
+  display: block;
+}
+.obj-review .or-warning {
+  font-size: 12px;
+  padding: 9px 12px;
+  border-radius: 8px;
+}
+.obj-review button.or-remove {
+  color: #ae3536;
+}
+.obj-review button.or-line {
+  border: 1px solid var(--or-border);
+  padding: 7px 12px;
+}
+.obj-review button.or-primary {
+  background: var(--or-blue);
+  color: white;
+  padding: 9px 15px;
+}
+.obj-review button.or-primary:enabled:hover {
+  background: #075b8e;
+}
+.obj-review footer {
+  color: var(--or-mute);
+  font-size: 12px;
+  margin-block-start: 12px;
+}
+.obj-review .or-empty {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  padding: 60px 12px;
+  gap: 12px;
+  color: var(--or-mute);
+}
+.obj-review .or-table-wrap {
+  max-height: 490px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.obj-review table {
+  width: 100%;
+  border-spacing: 0;
+  border-collapse: separate;
+  font-size: 13px;
+}
+#dashboard-main .obj-review table :is(th, td) {
+  padding: 6px 10px;
+  border-block-end: 1px solid var(--or-border);
+  text-align: center;
+  white-space: nowrap;
+  font-size: 13px;
+  color: #23364d;
+}
+#dashboard-main .obj-review table th:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  min-width: 150px;
+  max-width: 225px;
+  text-align: start;
+  background: white;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding-inline-start: 15px;
+  font-weight: 550;
+  z-index: 1;
+}
+#dashboard-main .obj-review table thead th,
+#dashboard-main .obj-review table thead th:first-child {
+  position: sticky;
+  inset-block-start: 0;
+  background: var(--or-bg);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--or-mute);
+  height: 39px;
+  z-index: 2;
+}
+#dashboard-main .obj-review table thead th:first-child {
+  z-index: 3;
+}
+#dashboard-main .obj-review tbody tr:last-child :is(td, th) {
+  border-block-end: 0;
+}
+#dashboard-main .obj-review tbody tr:is(:hover, :focus-within) :is(td, th) {
+  background: #f5faff;
+}
+.obj-review .or-options {
+  justify-content: center;
+  gap: 4px;
+}
+.obj-review .or-options button {
+  font-size: 12px;
+  padding: 4px;
+}
+.obj-review .or-pages {
+  font-size: 12px;
+  padding: 9px 14px;
+  color: var(--or-mute);
+  border-top: 1px solid var(--or-border);
+}
+.obj-review .or-pages nav {
+  gap: 4px;
+}
+.obj-review .or-pages button {
+  padding: 4px;
+  min-height: 31px;
+  min-width: 31px;
+  color: var(--or-mute);
+}
+.obj-review .or-pages [aria-current] {
+  color: var(--or-blue);
+  background: var(--or-tint);
+  font-weight: 650;
+}
+@container report-review (max-width:815px) {
+  .obj-review .or-tools {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .obj-review .or-tools label {
+    flex: 1 1 144px;
+  }
+  .obj-review .or-detail {
+    padding: 12px;
+  }
+  .obj-review .or-scroll button {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+}
+@container report-review (max-width:610px) {
+  .obj-review .or-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .obj-review aside {
+    display: none;
+  }
+  .obj-review .or-phone {
+    display: flex;
+    align-items: center;
+    padding: 9px 10px;
+    gap: 10px;
+    background: var(--or-bg);
+    border-bottom: 1px solid var(--or-border);
+    flex-wrap: wrap;
+  }
+  .obj-review .or-phone select {
+    flex: 1 1 116px;
+    background: white;
+  }
+  .obj-review .or-phone .or-move {
+    border: 0;
+    flex: 1 1 156px;
+    padding: 0;
+  }
+  .obj-review .or-detail {
+    min-height: 280px;
+  }
+  .obj-review .or-title h3 {
+    font-size: 15px;
+  }
+  .obj-review .or-filters {
+    gap: 5px 11px;
+  }
+  .obj-review .or-filters button {
+    font-size: 12px;
+    gap: 3px;
+  }
+  .obj-review .or-filters span {
+    padding-inline: 3px;
+  }
+  .obj-review .or-pages {
+    justify-content: center;
+  }
+  .obj-review .or-layout {
+    flex: 1 1 190px;
+  }
+  .obj-review .or-layout button {
+    flex: 1;
+  }
+  .obj-review .or-obj {
+    min-height: 52px;
+    padding: 10px 12px;
+  }
+  .obj-review .or-match label {
+    display: grid;
+    width: 100%;
+    white-space: normal;
+  }
+  .obj-review .or-actions {
+    gap: 6px;
+  }
+  .obj-review .or-legend,
+  .obj-review td[data-absent] {
+    display: none;
+  }
+  .obj-review .or-table-wrap {
+    --or-table-min: 0;
+    max-height: min(560px, 64vh);
+  }
+  .obj-review table,
+  .obj-review tbody {
+    display: block;
+  }
+  .obj-review thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  #dashboard-main .obj-review table tbody tr {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    padding: 9px 10px 12px;
+    gap: 6px;
+    border-block-end: 1px solid var(--or-border);
+  }
+  #dashboard-main .obj-review table tbody tr:last-child {
+    border: 0;
+  }
+  #dashboard-main .obj-review table tbody tr :is(td, th) {
+    padding: 0;
+    border: 0;
+  }
+  #dashboard-main .obj-review table tbody th:first-child {
+    position: static;
+    min-width: 84px;
+    max-width: none;
+    flex: 1 1 84px;
+  }
+  #dashboard-main .obj-review table tbody td[data-obj]:not([data-absent]) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    order: 1;
+    flex: 1 0 73px;
+    font-weight: 600;
+    padding: 6px;
+    background: var(--or-bg);
+    border-radius: 6px;
+    min-width: 0;
+  }
+  .obj-review td[data-obj]::before {
+    content: attr(data-obj);
+    color: var(--or-mute);
+    font-size: 11px;
+    font-weight: 500;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .obj-review tbody tr::after {
+    content: "";
+    width: 100%;
+    height: 0;
+    margin-top: -6px;
+  }
+  .obj-review footer > div {
+    flex-wrap: wrap;
+  }
+}
+@media (pointer: coarse) {
+  .obj-review
+    :is(
+      .or-scroll,
+      .or-layout,
+      .or-filters,
+      .or-actions,
+      .or-move,
+      .or-options,
+      .or-pages,
+      .or-detail
+    )
+    button {
+    min-height: 44px;
+  }
+  .obj-review .or-tools input,
+  .obj-review .or-match select,
+  .obj-review .or-phone select {
+    font-size: 16px;
+  }
+}

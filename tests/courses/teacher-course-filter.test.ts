@@ -4,6 +4,7 @@ import { CourseStatus } from "@prisma/client";
 import React from "react";
 import { resolveTeacherReturnOrigin } from "@/lib/teacher-return-origin";
 import { renderToStaticMarkup } from "react-dom/server";
+import { renderedTabs } from "../ui/tab-markup";
 
 import {
   TeacherCourseList,
@@ -192,16 +193,16 @@ test("课程列表渲染搜索框、状态与学期筛选以及结果摘要", ()
   assert.match(markup, /课程名称、课程号或学期/u);
   assert.match(markup, /课程状态/u);
   assert.match(markup, /aria-label="课程状态"[^>]*role="tablist"/u);
-  assert.match(markup, /aria-selected="true"[^>]*role="tab"[^>]*>启用/u);
+  assert.deepEqual(renderedTabs(markup), [
+    { text: "全部3", selected: false, focusable: false },
+    { text: "启用1", selected: true, focusable: true },
+    { text: "归档1", selected: false, focusable: false },
+  ]);
   assert.doesNotMatch(markup, /DS-2025-01|（进阶）/u);
   assert.match(markup, /学期/u);
   assert.match(markup, /全部学期/u);
   assert.doesNotMatch(markup, />重置<\/button>/u);
   assert.doesNotMatch(markup, /aria-live="polite"/u);
-  assert.match(markup, /全部<em>3<\/em>/u);
-  assert.match(markup, /role="tab"[^>]*>启用/u);
-  assert.match(markup, /role="tab"[^>]*>归档/u);
-  assert.doesNotMatch(markup, /role="tab"[^>]*>草稿/u);
   // 学期选项来自真实数据
   assert.match(markup, /<option value="2026-2027-1">2026-2027-1<\/option>/u);
   assert.match(markup, /aria-label="排序方式"/u);
@@ -214,9 +215,26 @@ test("只有启用课程时隐藏状态筛选，并忽略旧草稿筛选链接",
       initialFilters: { keyword: "", status: CourseStatus.DRAFT, term: "" },
     }),
   );
-  assert.doesNotMatch(markup, /全部状态/u);
+  assert.doesNotMatch(markup, /aria-label="课程状态"/u);
   assert.match(markup, /全部学期/u);
-  assert.match(markup, /启用<em>1<\/em>/u);
+  assert.match(markup, /PY-2026-01/u);
+  assert.doesNotMatch(markup, /没有匹配的课程/u);
+});
+
+test("仅有归档课程或旧链接指向无效状态时仍能进入已有课程", () => {
+  const archived = renderCourseList(
+    React.createElement(TeacherCourseList, { initialCourses: [archivedDs] }),
+  );
+  assert.match(archived, /数据结构/u);
+  assert.doesNotMatch(archived, /没有匹配的课程/u);
+  const active = renderCourseList(
+    React.createElement(TeacherCourseList, {
+      initialCourses: [activePython],
+      initialFilters: { keyword: "", term: "", status: "ARCHIVED" },
+    }),
+  );
+  assert.match(active, /PY-2026-01/u);
+  assert.doesNotMatch(active, /没有匹配的课程/u);
 });
 
 test("无课程时不显示筛选工具栏，仍保留创建引导", () => {
@@ -238,9 +256,9 @@ test("带筛选参数的链接直接渲染筛选后的结果，便于刷新与�
 
   assert.match(byTerm, /数据结构/u);
   assert.doesNotMatch(byTerm, /（进阶）/u);
-  assert.match(byTerm, /全部<em>3<\/em>/u);
-  assert.doesNotMatch(byTerm, /找到 1 \/ 3 门课程/u);
-  assert.match(byTerm, />重置<\/button>/u);
+  assert.equal(renderedTabs(byTerm).find((tab) => tab.selected)?.text, "全部3");
+  assert.match(byTerm, /筛选出 1 \/ 3 门课程/u);
+  assert.match(byTerm, /重置<\/button>/u);
 
   const byStatus = renderCourseList(
     React.createElement(TeacherCourseList, {
@@ -253,6 +271,10 @@ test("带筛选参数的链接直接渲染筛选后的结果，便于刷新与�
     }),
   );
 
+  assert.equal(
+    renderedTabs(byStatus).find((tab) => tab.selected)?.text,
+    "归档1",
+  );
   assert.match(byStatus, /数据结构/u);
   assert.doesNotMatch(byStatus, /（进阶）/u);
 });
@@ -269,7 +291,7 @@ test("链接里的失效学期与状态条件被忽略，不会出现空列表�
     }),
   );
 
-  assert.match(markup, /全部<em>3<\/em>/u);
+  assert.equal(renderedTabs(markup).find((tab) => tab.selected)?.text, "全部3");
   assert.match(markup, /数据结构/u);
   assert.match(markup, /（进阶）/u);
 });

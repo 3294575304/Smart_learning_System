@@ -215,7 +215,7 @@ function ArchivedCourseCard({
               <h3 className="text-[17px] font-bold tracking-tight break-words">
                 {course.name}
                 {course.description?.startsWith("[专业下发]") && (
-                  <span className="ml-2 inline-flex align-middle items-center rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 ring-1 ring-indigo-200">
+                  <span className="ml-2 inline-flex items-center rounded-full bg-indigo-50 px-2 py-0.5 align-middle text-[10px] font-bold text-indigo-700 ring-1 ring-indigo-200">
                     专业下发
                   </span>
                 )}
@@ -276,7 +276,7 @@ function ArchivedCourseCard({
         <h3 className="text-[15px] font-bold tracking-tight break-words">
           {course.name}
           {course.description?.startsWith("[专业下发]") && (
-            <span className="ml-2 inline-flex align-middle items-center rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 ring-1 ring-indigo-200">
+            <span className="ml-2 inline-flex items-center rounded-full bg-indigo-50 px-2 py-0.5 align-middle text-[10px] font-bold text-indigo-700 ring-1 ring-indigo-200">
               专业下发
             </span>
           )}
@@ -502,7 +502,13 @@ function CourseDeleteAction({
 
 export function TeacherCourseList({
   initialCourses,
-  initialFilters = { keyword: "", status: "ACTIVE", term: "" },
+  initialFilters = {
+    keyword: "",
+    status: initialCourses.some((course) => course.status === "ACTIVE")
+      ? "ACTIVE"
+      : "",
+    term: "",
+  },
   createEntry,
   emptyAction,
 }: {
@@ -528,11 +534,12 @@ export function TeacherCourseList({
 
   // 分享链接里的状态、学期可能已失效：不合法就当作未筛选，避免出现
   // 「tab 显示全部却一条也不显示」的死局
-  const effectiveStatus = COURSE_STATUS_FILTER_ORDER.includes(
-    status as CourseStatus,
-  )
-    ? status
-    : "";
+  const onlyActive = courses.every((course) => course.status === "ACTIVE");
+  const effectiveStatus =
+    COURSE_STATUS_FILTER_ORDER.includes(status as CourseStatus) &&
+    !(onlyActive && status === "ARCHIVED")
+      ? status
+      : "";
   const effectiveTerm = termOptions.some((option) => option.value === term)
     ? term
     : "";
@@ -577,7 +584,10 @@ export function TeacherCourseList({
 
   const isFiltered = hasActiveFilterCondition({
     keyword,
-    values: [effectiveStatus === "ACTIVE" ? "" : effectiveStatus, effectiveTerm],
+    values: [
+      effectiveStatus === "ACTIVE" ? "" : effectiveStatus,
+      effectiveTerm,
+    ],
   });
 
   useListFilterUrlSync({
@@ -645,17 +655,15 @@ export function TeacherCourseList({
             aria-label="课程搜索与筛选"
             className="tc-course-filters tt-fbar"
           >
-            <SegmentedTabs
-              ariaLabel="课程状态"
-              items={statusTabs.map((tab) => ({
-                value: tab.value,
-                label: tab.label,
-                count: tab.count,
-              }))}
-              onChange={(next) => setStatus(next)}
-              size="sm"
-              value={effectiveStatus}
-            />
+            {!onlyActive && (
+              <SegmentedTabs
+                ariaLabel="课程状态"
+                items={statusTabs}
+                onChange={setStatus}
+                size="sm"
+                value={effectiveStatus}
+              />
+            )}
 
             <div className="tt-search" role="search">
               <Search
@@ -964,8 +972,10 @@ export function TeacherCourseList({
                                   />
                                   <h3 className="text-[15px] font-bold tracking-tight break-words">
                                     {course.name}
-                                    {course.description?.startsWith("[专业下发]") && (
-                                      <span className="ml-2 inline-flex align-middle items-center rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 ring-1 ring-indigo-200">
+                                    {course.description?.startsWith(
+                                      "[专业下发]",
+                                    ) && (
+                                      <span className="ml-2 inline-flex items-center rounded-full bg-indigo-50 px-2 py-0.5 align-middle text-[10px] font-bold text-indigo-700 ring-1 ring-indigo-200">
                                         专业下发
                                       </span>
                                     )}

@@ -11,6 +11,10 @@ export function archivePaused(batch: Pick<Cycle, "name" | "id">) {
   return /(?:^|\D)(?:20)?2[45](?:$|[^\d版])/.test(name);
 }
 
+export function canUnpublish(cycle: Cycle) {
+  return cycle.phase === "已发布" && !cycle.locked && !cycle.archivedAt;
+}
+
 export function submissionIssues(
   plan: Plan,
   cycle: Cycle,
@@ -54,6 +58,32 @@ export function transition(
     throw new AccreditationError(message, 409);
   };
   if (input.issues && input.step !== "return") return fail("只有退回时可指定补正事项");
+  if (input.step === "unpublish") {
+    if (!canUnpublish(cycle)) return fail("只能撤销已发布且尚未归档的评价");
+    if (input.requirements || input.pointId) return fail("撤销发布必须针对整个评价批次");
+    const plan = cycle.snapshot?.plan ?? cycle.plan;
+    if (!plan) return fail("缺少本次发布的培养方案");
+    // 发布时的方案、成绩和审批结果由同一事务的 before 快照留存。
+    // 草稿沿用本届数据，重新送审时递增版本，不能复用上一轮的审核通过状态。
+    cycle.plan = { ...structuredClone(plan), confirmed: false };
+    cycle.planVersion = plan.version;
+    cycle.retainedResults ??= [];
+    cycle.reviews = {};
+    cycle.attainment = {
+      version: active?.version ?? 1,
+      submittedAt: active?.submittedAt ?? "",
+      sourceStamp: "",
+      confirmed: [],
+      revocationReason: input.reason,
+    };
+    delete cycle.phase;
+    delete cycle.snapshot;
+    delete cycle.archivedReport;
+    delete cycle.sourceVersions;
+    delete cycle.submittedBy;
+    delete cycle.reportReturnReason;
+    return "撤销发布";
+  }
   if (input.step === "submit") {
     if (cycle.phase && cycle.phase !== "已退回")
       return fail("本批次已送审或冻结");

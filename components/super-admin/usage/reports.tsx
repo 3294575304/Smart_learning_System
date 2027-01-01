@@ -27,89 +27,64 @@ const statuses: Record<Status, string> = {
   approved: "已确认",
   downloaded: "已取件",
 };
-
-function ReportMetrics({ summary: q }: { summary: UsageReportSummary }) {
+function ReportMetrics({
+  summary: q,
+  onFallback,
+  showingFallback,
+}: {
+  summary: UsageReportSummary;
+  onFallback: () => void;
+  showingFallback: boolean;
+}) {
   const ended = q.succeeded + q.failed;
   return (
-    <div className="usage-metrics">
-      <UsageMetric
-        label="申请版本"
-        value={q.total + " 份"}
-        note={q.pending + " 份待完成 · " + q.failed + " 份失败"}
-      />
-      <UsageMetric
-        label="成功成稿"
-        value={q.succeeded + " 份"}
-        tone="blue"
-        note={
-          ended
-            ? "已结束 " + ended + " 份 · 成稿率 " + ratio(q.succeeded, ended)
-            : "尚无已结束的申请"
-        }
-      />
-      <UsageMetric
-        label="正文规则回退"
-        value={q.fallback + " 份"}
-        tone="amber"
-        note={
-          q.succeeded
-            ? "占成功成稿的 " + ratio(q.fallback, q.succeeded)
-            : "暂无成功成稿"
-        }
-      />
-      <UsageMetric
-        label="正式取件"
-        value={q.downloaded + " 份"}
-        tone="green"
-        note={"教师已确认 " + q.approved + " 份"}
-      />
-    </div>
-  );
-}
-
-function ReportQuality({ summary: q }: { summary: UsageReportSummary }) {
-  const funnel = [
-    ["申请版本", q.total],
-    ["成功成稿", q.succeeded],
-    ["教师确认", q.approved],
-    ["正式取件", q.downloaded],
-  ] as const;
-  const facts = [
-    ["初检就绪率", q.ready, q.audited, "有初检记录的成稿"],
-    ["成稿确认率", q.approved, q.succeeded, "成稿"],
-    ["成稿取件率", q.downloaded, q.succeeded, "成稿"],
-  ] as const;
-  return (
-    <div className="usage-grid">
-      <section className="usage-panel">
-        <h3>从申请到正式取件</h3>
-        <div className="ur-funnel">
-          {funnel.map(([label, n]) => (
-            <div key={label}>
-              <span>{label}</span>
-              <div aria-hidden>
-                <i style={{ width: q.total ? (n / q.total) * 100 + "%" : 0 }} />
-              </div>
-              <strong>{n} 份</strong>
-            </div>
-          ))}
-        </div>
-      </section>
-      <section className="usage-panel">
-        <h3>报告质量与使用</h3>
-        <div className="ur-facts">
-          {facts.map(([label, n, total, base]) => (
-            <div className="ur-row" key={label}>
-              <b>{label}</b>
-              <span>
-                {n} / {total} 份{base}
-              </span>
-              <strong>{ratio(n, total)}</strong>
-            </div>
-          ))}
-        </div>
-      </section>
-    </div>
+    <>
+      <div className="usage-metrics">
+        <UsageMetric
+          label="申请版本"
+          value={q.total + " 份"}
+          note={q.pending + " 份待完成 · " + q.failed + " 份失败"}
+        />
+        <UsageMetric
+          label="成功成稿"
+          value={q.succeeded + " 份"}
+          tone="blue"
+          note={"已结束 " + ended + " 份 · 成稿率 " + ratio(q.succeeded, ended)}
+        />
+        <UsageMetric
+          label="教师确认"
+          value={q.approved + " 份"}
+          note={"占成稿 " + ratio(q.approved, q.succeeded)}
+        />
+        <UsageMetric
+          label="正式取件"
+          value={q.downloaded + " 份"}
+          tone="green"
+          note={"占成稿 " + ratio(q.downloaded, q.succeeded)}
+        />
+      </div>
+      <div className="u-split usage-muted">
+        <span>
+          初检就绪 {q.ready} / {q.audited} 份 · 就绪率{" "}
+          {ratio(q.ready, q.audited)}
+        </span>
+        <button
+          type="button"
+          className="usage-link"
+          disabled={!q.fallback && !showingFallback}
+          aria-pressed={showingFallback}
+          onClick={onFallback}
+        >
+          {showingFallback
+            ? "取消回退筛选"
+            : "正文规则回退 " +
+              q.fallback +
+              " 份 · 占成稿 " +
+              ratio(q.fallback, q.succeeded) +
+              " →"}
+        </button>
+      </div>
+    </>
   );
 }
 
@@ -153,8 +128,13 @@ export function UsageReports({
         <div className="ur-row">
           <h2>教学质量报告</h2>
           <span className="usage-muted">
-            按申请时间统计
-            {data ? " · 发起人 " + data.summary.senders + " 人" : ""}
+            {data
+              ? "发起人 " +
+                data.summary.senders +
+                " 人 · 关联课程 " +
+                data.summary.courses +
+                " 门"
+              : ""}
           </span>
           <button
             className="usage-link"
@@ -185,7 +165,14 @@ export function UsageReports({
         </div>
       ) : (
         <>
-          <ReportMetrics summary={data.summary} />
+          <ReportMetrics
+            summary={data.summary}
+            showingFallback={status === "fallback"}
+            onFallback={() => {
+              setPage(1);
+              setStatus(status === "fallback" ? "" : "fallback");
+            }}
+          />
           <section className="usage-panel ur-board">
             <div className="ur-row">
               <div className="ur-modes" role="group" aria-label="报告展示方式">
@@ -257,23 +244,6 @@ export function UsageReports({
               unit={mode === "records" ? "份" : mode === "sender" ? "人" : "组"}
             />
           </section>
-          {data.summary.total > 0 && <ReportQuality summary={data.summary} />}
-          <details className="usage-panel ur-notes">
-            <summary>统计口径与版本说明</summary>
-            <p>
-              按发起人所属学校和报告申请时间归集。一个版本计一份申请，重试产生的模型请求另计。
-            </p>
-            <p>
-              成稿率按已结束的申请计算。正文采用规则回退时，若成功生成报告，仍计入成稿。
-            </p>
-            <p>
-              初检就绪率仅统计有初检记录的成稿。正式取件按已下载正式版 DOCX
-              的报告版本去重。
-            </p>
-            <p>
-              正文请求仅统计可关联的模型日志，不含发送前拦截。无关联日志时显示「—」。
-            </p>
-          </details>
         </>
       )}
     </div>

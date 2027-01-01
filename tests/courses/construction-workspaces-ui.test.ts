@@ -228,8 +228,9 @@ test("空课程引导页与子页步骤条严格采用「教学大纲 → 创建
   assert.ok(idxClassrooms < idxAssessment);
   assert.ok(idxAssessment < idxGraph);
   assert.doesNotMatch(onboardingHtml, /解锁/u);
-  assert.match(onboardingHtml, /右侧常驻「课堂活动」快捷栏/u);
-  assert.match(onboardingHtml, /左侧工作区「题目与题库」标签页/u);
+  assert.match(onboardingHtml, /课堂互动/u);
+  assert.match(onboardingHtml, /题库与 AI 出题/u);
+  assert.match(onboardingHtml, /下一步：01 教学大纲/u);
 
   // 3/4 仅剩 02 创建课程班级时，不再过时提示“继续配置考核方案”
   const almostDone = buildCourseSetupProgress({
@@ -261,8 +262,9 @@ test("空课程引导页与子页步骤条严格采用「教学大纲 → 创建
       progress: almostDone,
     }),
   );
-  assert.match(almostDoneHtml, /仅剩最后 1 项「02 创建课程班级」/u);
-  assert.match(almostDoneHtml, /在「班级管理」直接关联已有班级/u);
+  assert.match(almostDoneHtml, /aria-valuenow="3"/u);
+  assert.match(almostDoneHtml, /下一步：02 授课班级/u);
+  assert.match(almostDoneHtml, /关联已有班级/u);
   assert.doesNotMatch(almostDoneHtml, /并继续配置考核方案/u);
 
   const stepperHtml = renderToStaticMarkup(
@@ -272,10 +274,15 @@ test("空课程引导页与子页步骤条严格采用「教学大纲 → 创建
       progress,
     }),
   );
-  assert.match(
-    stepperHtml,
-    /01[\s\S]*教学大纲[\s\S]*02[\s\S]*课程班级[\s\S]*03[\s\S]*考核方案[\s\S]*04[\s\S]*知识图谱/u,
+  const links = [
+    ...stepperHtml.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/gu),
+  ].filter(([, href]) => href.startsWith("/teacher/courses/course-order/"));
+  assert.deepEqual(
+    links.slice(0, 4).map(([, href]) => href.split("/").at(-1)),
+    ["syllabus", "classrooms", "assessment-scheme", "knowledge-graph"],
   );
+  assert.match(links[0][0], /aria-current="step"/u);
+  assert.match(links[1][2], /授课班级/u);
 });
 
 test("四个建设工作区均已修复关键轮询、脏状态、刷新、统一弹窗与定位缺陷", async () => {

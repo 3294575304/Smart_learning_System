@@ -112,7 +112,11 @@ test("默认大纲表仅保留一个选填入口，只有真实关联计入平�
   assert.match(html, /文件导入/);
   assert.match(html, /平台课程 1/);
   assert.match(html, /王教授/);
-  assert.match(html, /返回年度看板.*方案与大纲详情/s);
+  assert.match(html, /返回年度看板/);
+  assert.match(html, /方案与大纲详情/);
+  assert.match(html, /平台关联 1 门/);
+  assert.match(html, /课程报送/);
+  assert.doesNotMatch(html, /培养方案审核|审核详情|院级审核中|撤回送审/);
   assert.match(html, /本院核心课 2/);
   assert.match(html, /实践环节 0/);
   assert.match(html, /外院公共课 1/);
@@ -121,8 +125,8 @@ test("默认大纲表仅保留一个选填入口，只有真实关联计入平�
   const board = render("versions");
   assert.match(board, /草稿 1/);
   assert.doesNotMatch(board, /草稿修订/);
-  assert.match(board, /2026级 · 计算机.*2026版培养方案/s);
-  assert.match(board, /方案结构.*教学大纲.*审核详情.*进入详情/s);
+  assert.match(board, /2026级 · 计算机[\s\S]*2026版培养方案/);
+  assert.match(board, /方案结构[\s\S]*教学大纲[\s\S]*审核详情[\s\S]*进入详情/);
   assert.doesNotMatch(board, /方案文档：|方案\.pdf|达标阈值|课程来源|课程报送|平台关联/);
 });
 
