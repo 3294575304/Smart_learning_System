@@ -31,7 +31,7 @@ interface Props {
   busy: boolean;
   onMutate: (input: Record<string, unknown>) => Promise<boolean>;
   onExportReport: () => void;
-  onGoApprovalWizard: (step: "1" | "2" | "3" | "4") => void;
+  onGoApprovalWizard: (step: "1" | "2" | "3" | "4" | "5") => void;
 }
 
 const btnCls =
@@ -91,7 +91,7 @@ export function CollegeAttainmentReviewBoard({
     [state.courses, statuses, cycle, required],
   );
 
-  const receivedCount = courseRows.filter((r) => r.status !== "待报送").length;
+  const receivedCount = courseRows.filter((r) => !!cycle.submitted[r.course.name]).length;
   const visibleCourses = useMemo(
     () =>
       courseFilter === "all"
@@ -228,12 +228,12 @@ export function CollegeAttainmentReviewBoard({
             onClick={onExportReport}
           >
             <Download className="size-3.5" />
-            导出报告
+            导出报告 CSV
           </button>
           <button
             type="button"
             className={primaryBtn}
-            onClick={() => onGoApprovalWizard("3")}
+            onClick={() => onGoApprovalWizard("5")}
           >
             <ShieldCheck className="size-3.5" />
             前往毕业要求达成度审核 →
@@ -304,11 +304,11 @@ export function CollegeAttainmentReviewBoard({
                             : "bg-slate-100 text-slate-600")
                         }
                       >
-                        {r.isPlatform ? "平台正式成绩直连" : "报告 / 手工录入"}
+                        {!cycle.submitted[r.course.name]?"待报送":r.isPlatform ? "平台正式成绩直连" : "报告 / 手工录入"}
                       </span>
                     </td>
                     <td className="px-3 py-2.5 text-slate-600 tabular-nums">
-                      {r.course.goals.length ? <div className="flex flex-wrap gap-2">
+                      {cycle.submitted[r.course.name]&&r.course.goals.length ? <div className="flex flex-wrap gap-2">
                         {r.course.goals.map(g=><ObjectiveLink key={g.id} course={r.course.name} goal={g.id}>{g.id} · {cycle.scores[r.course.name]?.[g.id]?.toFixed(4)??"待出分"}</ObjectiveLink>)}
                       </div> : "待报送"}
                     </td>

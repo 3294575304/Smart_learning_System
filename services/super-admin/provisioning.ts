@@ -3,10 +3,21 @@ import "server-only";
 import { schoolKey } from "@/services/schools/key";
 import { AuditAction, Prisma, Role, UserStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { ResourceNotFoundError } from "@/services/auth/policy";
+import { generateTempPassword } from "@/services/auth/temp-password";
+import { initialReceipt } from "@/services/auth/initial-credential";
+import { requireSuperAdmin } from "./access";
 import {
-  AuthorizationError,
-  ResourceNotFoundError,
-} from "@/services/auth/policy";
+  adminSnapshot,
+  firstLoginPending,
+  lockSchoolAdmin,
+  lockOpenSchool,
+  replaceAdminCredential,
+} from "./admin-operations";
+import {
+  provisionAdminSchema,
+  type ProvisionAdminData,
+} from "./admin-operations-schemas";
 import { hashPassword } from "@/services/auth/password";
 import {
   writeSystemConfigAuditLog,
@@ -14,10 +25,10 @@ import {
 } from "@/services/audit/repository";
 import type { AuditRequestContext } from "@/services/audit/types";
 import { ProvisioningError } from "@/services/super-admin/provisioning-errors";
-import { adminUserIdSchema } from "@/services/admin/users/schemas";
 import {
   createPartnerSchoolSchema,
   createSchoolAdminSchema,
+  updateSchoolAdminSchema,
   partnerSchoolIdSchema,
   type CreatePartnerSchoolData,
   type CreateSchoolAdminData,
@@ -28,23 +39,16 @@ import type {
   CreatedSchoolAdmin,
 } from "@/services/super-admin/provisioning-types";
 import { deleteSchoolAssetIfUnused } from "@/services/schools/service";
+import { lockSchool } from "./school-lock";
 
-async function requireSuperAdmin(
-  tx: Prisma.TransactionClient,
-  actorId: string,
-) {
-  const actor = await tx.user.findUnique({
-    where: { id: actorId },
-    select: { role: true, status: true },
-  });
-  if (actor?.role !== Role.SUPER_ADMIN || actor.status !== UserStatus.ACTIVE)
-    throw new AuthorizationError("只有已启用的超级管理员可以执行此操作");
-}
+export { requireSuperAdmin };
+export { deleteSchoolAdmin } from "./admin-operations";
 
 export async function deletePartnerSchool(
   actorId: string,
   rawSchoolId: string,
   context: AuditRequestContext,
+  confirmName: string,
 ): Promise<{ id: string }> {
   const schoolId = partnerSchoolIdSchema.parse(rawSchoolId);
   let deleted: {
@@ -55,17 +59,13 @@ export async function deletePartnerSchool(
   try {
     deleted = await prisma.$transaction(async (tx) => {
       await requireSuperAdmin(tx, actorId);
-      const school = await tx.school.findUnique({
-        where: { id: schoolId },
-        select: {
-          id: true,
-          name: true,
-          provinceCode: true,
-          logoStorageKey: true,
-          nameImageStorageKey: true,
-        },
-      });
-      if (!school) throw new ResourceNotFoundError("学校不存在或已删除");
+      const school = await lockSchool(tx, schoolId);
+      if (!confirmName || confirmName.trim() !== school.name)
+        throw new ProvisioningError("校名不匹配，请重新核对学校全称", 400);
+      if (await tx.accreditationCollege.count({ where: { schoolId } }))
+        throw new ProvisioningError(
+          "该校仍关联认证学院，无法解除合作。请先处理关联数据，或暂停合作。",
+        );
       const unboundByRole = await tx.user.groupBy({
         by: ["role"],
         where: { schoolId: school.id },
@@ -85,20 +85,25 @@ export async function deletePartnerSchool(
         where: { schoolId: school.id },
         data: { schoolId: null, isActive: false },
       });
-      const detachedUsers = await tx.user.findMany({
-        where: { schoolId: school.id },
-        select: { id: true },
+      // 共享基线外键会级联删除，解除前保留原分类的教学资源指针。
+      await tx.courseCategorySharedBaseline.updateMany({
+        where: { schoolId },
+        data: { schoolId: null },
       });
-      const detachedUserIds = detachedUsers.map(({ id }) => id);
+      await tx.authSession.deleteMany({
+        where: { user: { schoolId } },
+      });
+      await tx.initialCredential.deleteMany({
+        where: { user: { schoolId, role: Role.ADMIN } },
+      });
       await tx.user.updateMany({
         where: { schoolId: school.id },
-        data: { schoolId: null, status: UserStatus.INACTIVE },
+        data: {
+          schoolId: null,
+          status: UserStatus.INACTIVE,
+          handoverFromId: null,
+        },
       });
-      if (detachedUserIds.length > 0) {
-        await tx.authSession.deleteMany({
-          where: { userId: { in: detachedUserIds } },
-        });
-      }
       await tx.school.delete({ where: { id: school.id } });
       await writeSystemConfigAuditLog(tx, {
         actorId,
@@ -199,18 +204,71 @@ export async function createSchoolAdmin(
   context: AuditRequestContext,
 ): Promise<CreatedSchoolAdmin> {
   const data = createSchoolAdminSchema.parse(input);
-  // Verify the actor before spending time hashing an untrusted request.
+  const { account } = await insertSchoolAdmin(
+    actorId,
+    data,
+    data.password,
+    context,
+  );
+  return account;
+}
+
+export async function provisionSchoolAdmin(
+  actorId: string,
+  input: ProvisionAdminData,
+  context: AuditRequestContext,
+) {
+  const data = provisionAdminSchema.parse(input);
+  const password = generateTempPassword();
+  const { account, retained } = await insertSchoolAdmin(
+    actorId,
+    data,
+    password,
+    context,
+  );
+  return { ...account, password, retained };
+}
+
+async function insertSchoolAdmin(
+  actorId: string,
+  data: ProvisionAdminData,
+  password: string,
+  context: AuditRequestContext,
+) {
   await requireSuperAdmin(prisma, actorId);
-  const passwordHash = await hashPassword(data.password);
+  const passwordHash = await hashPassword(password);
+  const receipt = initialReceipt(password, passwordHash);
   try {
     return await prisma.$transaction(async (tx) => {
       await requireSuperAdmin(tx, actorId);
-      const school = await tx.school.findUnique({
-        where: { id: data.schoolId },
-        select: { id: true, name: true },
-      });
-      if (!school)
-        throw new ResourceNotFoundError("所选合作学校不存在，请重新选择");
+      const school = await lockOpenSchool(tx, data.schoolId);
+      if (data.handoverFromId) {
+        const source = await tx.user.findFirst({
+          where: {
+            id: data.handoverFromId,
+            schoolId: school.id,
+            handoverFromId: null,
+            role: Role.ADMIN,
+            status: UserStatus.ACTIVE,
+            deletedAt: null,
+            OR: [
+              { mustChangePassword: false },
+              { passwordChangedAt: { not: null } },
+            ],
+          },
+          select: { id: true },
+        });
+        if (!source)
+          throw new ProvisioningError(
+            "原管理员必须是本校已激活且启用的管理员。",
+          );
+        const pending = await tx.user.findUnique({
+          where: { handoverFromId: source.id },
+          select: { id: true },
+        });
+        if (pending)
+          throw new ProvisioningError("该管理员已有接任人，请先处理现有交接。");
+      }
       const existing = await tx.user.findFirst({
         where: { email: { equals: data.email, mode: "insensitive" } },
         select: { id: true },
@@ -221,6 +279,8 @@ export async function createSchoolAdmin(
         data: {
           email: data.email,
           passwordHash,
+          initialCredential: receipt,
+          handoverFromId: data.handoverFromId,
           role: Role.ADMIN,
           status: UserStatus.ACTIVE,
           schoolId: school.id,
@@ -233,9 +293,12 @@ export async function createSchoolAdmin(
         actorId,
         action: AuditAction.USER_CREATED,
         targetId: user.id,
-        summary: `为${school.name}创建高校管理员：${data.displayName}`,
+        summary: data.handoverFromId
+          ? `邀请高校管理员接任人：${data.displayName}`
+          : `为${school.name}创建高校管理员：${data.displayName}`,
         beforeData: null,
         afterData: {
+          schoolId: school.id,
           displayName: data.displayName,
           email: data.email,
           role: Role.ADMIN,
@@ -253,14 +316,20 @@ export async function createSchoolAdmin(
           schoolId: school.id,
           schoolName: school.name,
           adminId: user.id,
+          ...(data.handoverFromId
+            ? { handoverFromId: data.handoverFromId }
+            : {}),
         },
         context,
       });
       return {
-        id: user.id,
-        email: data.email,
-        displayName: data.displayName,
-        school,
+        account: {
+          id: user.id,
+          email: data.email,
+          displayName: data.displayName,
+          school,
+        },
+        retained: Boolean(receipt),
       };
     });
   } catch (error: unknown) {
@@ -278,58 +347,6 @@ export async function createSchoolAdmin(
   }
 }
 
-export async function deleteSchoolAdmin(
-  actorId: string,
-  rawAdminId: string,
-  context: AuditRequestContext,
-): Promise<{ id: string }> {
-  await requireSuperAdmin(prisma, actorId);
-  const parsedId = adminUserIdSchema.safeParse(rawAdminId);
-  if (!parsedId.success) throw new ProvisioningError("管理员 ID 格式无效");
-  return prisma.$transaction(async (tx) => {
-    await requireSuperAdmin(tx, actorId);
-    const before = await tx.user.findFirst({
-      where: { id: parsedId.data, role: Role.ADMIN, deletedAt: null },
-      select: {
-        id: true,
-        email: true,
-        status: true,
-        schoolId: true,
-        profile: { select: { displayName: true } },
-      },
-    });
-    if (!before) throw new ResourceNotFoundError("高校管理员不存在");
-    const deletedAt = new Date();
-    const removed = await tx.user.updateMany({
-      where: { id: before.id, role: Role.ADMIN, deletedAt: null },
-      data: { status: UserStatus.INACTIVE, deletedAt, email: null },
-    });
-    if (removed.count !== 1)
-      throw new ResourceNotFoundError("高校管理员不存在");
-    await tx.authSession.deleteMany({ where: { userId: before.id } });
-    await writeUserAuditLog(tx, {
-      actorId,
-      action: AuditAction.USER_DISABLED,
-      targetId: before.id,
-      summary: `删除高校管理员账号：${before.profile?.displayName ?? before.email ?? before.id}`,
-      beforeData: {
-        displayName: before.profile?.displayName ?? null,
-        email: before.email,
-        role: Role.ADMIN,
-        status: before.status,
-      },
-      afterData: {
-        displayName: before.profile?.displayName ?? null,
-        email: null,
-        role: Role.ADMIN,
-        status: UserStatus.INACTIVE,
-      },
-      context,
-    });
-    return { id: before.id };
-  });
-}
-
 export async function updateSchoolAdmin(
   actorId: string,
   adminId: string,
@@ -337,29 +354,27 @@ export async function updateSchoolAdmin(
   context: AuditRequestContext,
 ): Promise<{ id: string; email: string; displayName: string }> {
   await requireSuperAdmin(prisma, actorId);
-  const passwordHash = input.password
-    ? await hashPassword(input.password)
-    : undefined;
+  const { displayName, email, password } = updateSchoolAdminSchema.parse(input);
+  const passwordHash = password ? await hashPassword(password) : undefined;
   try {
     return await prisma.$transaction(async (tx) => {
       await requireSuperAdmin(tx, actorId);
-      const before = await tx.user.findFirst({
-        where: { id: adminId, role: Role.ADMIN, deletedAt: null },
-        select: {
-          id: true,
-          email: true,
-          status: true,
-          profile: { select: { displayName: true } },
-        },
-      });
-      if (!before) throw new ResourceNotFoundError("高校管理员不存在");
-      const displayName = input.displayName;
-      const email = input.email;
+      const before = await lockSchoolAdmin(tx, adminId);
+      if (passwordHash && before.status !== UserStatus.ACTIVE)
+        throw new ProvisioningError("请先启用管理员账号。");
       const updated = await tx.user.update({
         where: { id: before.id },
         data: {
           email,
-          ...(passwordHash ? { passwordHash, mustChangePassword: true } : {}),
+          ...(passwordHash
+            ? {
+                passwordHash,
+                mustChangePassword: true,
+                passwordChangedAt: firstLoginPending(before)
+                  ? null
+                  : new Date(),
+              }
+            : {}),
           profile: {
             upsert: {
               create: { displayName },
@@ -373,27 +388,18 @@ export async function updateSchoolAdmin(
           profile: { select: { displayName: true } },
         },
       });
-      if (passwordHash)
-        await tx.authSession.deleteMany({ where: { userId: before.id } });
+      if (passwordHash && password)
+        await replaceAdminCredential(tx, before.id, password, passwordHash);
+      const beforeData = adminSnapshot(before);
       await writeUserAuditLog(tx, {
         actorId,
         action: AuditAction.USER_UPDATED,
         targetId: before.id,
         summary: passwordHash
-          ? `更新高校管理员账号并重置密码：${displayName}（${email}）`
-          : `更新高校管理员账号：${displayName}（${email}）`,
-        beforeData: {
-          displayName: before.profile?.displayName ?? before.email,
-          email: before.email,
-          role: Role.ADMIN,
-          status: before.status,
-        },
-        afterData: {
-          displayName,
-          email,
-          role: Role.ADMIN,
-          status: before.status,
-        },
+          ? `更新高校管理员账号并重置密码：${displayName}`
+          : `更新高校管理员账号：${displayName}`,
+        beforeData,
+        afterData: { ...beforeData, displayName, email },
         context,
       });
       return {

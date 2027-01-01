@@ -50,6 +50,8 @@ export async function POST(request: Request) {
         createdCycleId:
           "createdCycleId" in result ? result.createdCycleId : undefined,
         report: "report" in result ? result.report : undefined,
+        comparisonReport:
+          "comparisonReport" in result ? result.comparisonReport : undefined,
       },
       200,
       { "Cache-Control": "private, no-store" },

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { Role } from "@prisma/client";
+import { Prisma, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { assertRole } from "@/services/auth/policy";
 import type { AuthenticatedUser } from "@/services/auth/types";
@@ -22,6 +22,7 @@ export const HIGH_RISK_ACCREDITATION_ACTIONS = new Set([
 export interface SchoolAccreditationAuditFilters {
   collegeId?: string;
   workspaceId?: string;
+  cycleId?: string;
   action?: string;
   highRiskOnly?: boolean;
   keyword?: string;
@@ -32,6 +33,10 @@ export interface SchoolAccreditationAuditFilters {
 export interface SchoolAccreditationAuditItem {
   id: string;
   workspaceId: string;
+  cycleId: string | null;
+  cycleName: string | null;
+  reviewVersion: string | null;
+  label: string | null;
   majorName: string;
   collegeId: string;
   collegeName: string;
@@ -56,6 +61,7 @@ export interface SchoolAccreditationAuditPayload {
     todayTotal: number;
     emergencyTotal: number;
   };
+  cycles: Array<{ workspaceId: string; id: string; name: string }>;
   colleges: Array<{ id: string; name: string }>;
   workspaces: Array<{ id: string; name: string; collegeId: string }>;
 }
@@ -86,6 +92,9 @@ export async function readSchoolAccreditationAudit(
       },
       ...(filters.workspaceId ? { id: filters.workspaceId } : {}),
     },
+    ...(filters.cycleId
+      ? { snapshot: { path: ["cycleId"], equals: filters.cycleId } }
+      : {}),
     ...(filters.action
       ? { action: filters.action }
       : filters.highRiskOnly
@@ -174,10 +183,37 @@ export async function readSchoolAccreditationAudit(
     }),
   ]);
 
+  // 只读取当前学校的批次标识和本页审计元数据，不传输完整的成绩快照。
+  const cycles = await prisma.$queryRaw<
+    SchoolAccreditationAuditPayload["cycles"]
+  >`
+    SELECT w.id AS "workspaceId", c->>'id' AS id, c->>'name' AS name
+    FROM "AccreditationWorkspace" w JOIN "AccreditationCollege" a ON w."collegeId" = a.id
+    CROSS JOIN LATERAL jsonb_array_elements(w.data->'cycles') AS c
+    WHERE a."schoolId" = ${schoolId} ORDER BY name DESC
+  `;
+  const metadata = rows.length
+    ? await prisma.$queryRaw<
+        Array<{
+          id: string;
+          cycleId: string | null;
+          reviewVersion: string | null;
+          label: string | null;
+        }>
+      >`
+    SELECT e.id, e.snapshot->>'cycleId' AS "cycleId",
+           e.snapshot->>'reviewVersion' AS "reviewVersion",
+           e.snapshot->>'approvalLabel' AS label
+    FROM "AccreditationEvent" e JOIN "AccreditationWorkspace" w ON e."workspaceId"=w.id
+    JOIN "AccreditationCollege" a ON w."collegeId"=a.id
+    WHERE a."schoolId" = ${schoolId} AND e.id IN (${Prisma.join(rows.map((r) => r.id))})
+  `
+    : [];
+  const metaById = new Map(metadata.map((m) => [m.id, m]));
   const actorIds = [...new Set(rows.map((r) => r.actorId))];
   const actors = actorIds.length
     ? await prisma.user.findMany({
-        where: { id: { in: actorIds } },
+        where: { schoolId, id: { in: actorIds } },
         select: {
           id: true,
           username: true,
@@ -202,11 +238,20 @@ export async function readSchoolAccreditationAudit(
   );
 
   return {
+    cycles,
     items: rows.map((r) => {
       const actor = actorMap.get(r.actorId);
+      const meta = metaById.get(r.id);
       return {
         id: r.id,
         workspaceId: r.workspaceId,
+        cycleId: meta?.cycleId ?? null,
+        cycleName:
+          cycles.find(
+            (c) => c.workspaceId === r.workspaceId && c.id === meta?.cycleId,
+          )?.name ?? null,
+        reviewVersion: meta?.reviewVersion ?? null,
+        label: meta?.label ?? null,
         majorName: r.workspace.name,
         collegeId: r.workspace.collegeId,
         collegeName: r.workspace.college.name,

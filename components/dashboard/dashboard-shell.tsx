@@ -276,7 +276,7 @@ function SidebarNavigation({
   badges?: Record<string, number>;
   onNavigate?: () => void;
 }) {
-  // 全角色侧栏仅裁切可见区域，保留分组和图标的纵向位置。
+  // 桌面折叠时保留分组的纵向位置，链接只渲染图标和待办标记。
   const searchParams = useSearchParams();
   const courseId = searchParams.get("courseId");
   const compact = collapsed && !stableLayout;
@@ -342,11 +342,13 @@ function SidebarNavigation({
                   }
                   key={item.href}
                   onClick={onNavigate}
-                  title={collapsed ? accessibleLabel : undefined}
+                  title={
+                    collapsed || isFeaturedWizardItem ? accessibleLabel : undefined
+                  }
                 >
                   <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
-                  {!compact ? (
-                    <span className={cn("workspace-item-label min-w-0 flex-1",isFeaturedWizardItem?"whitespace-normal leading-5":"truncate")}>
+                  {!collapsed ? (
+                    <span className="workspace-item-label min-w-0 flex-1 truncate">
                       {item.label}
                     </span>
                   ) : null}
@@ -884,7 +886,11 @@ export function DashboardShell({
           />
           <div className="mt-auto border-t border-slate-200/80">
             {canSwitchTeacherIdentity && (
-              <div className={sidebarCollapsed ? "p-2" : "px-2.5 pt-2.5 pb-1"}>
+              <div
+                className={
+                  sidebarCollapsed ? "max-w-[56px] py-2" : "px-2.5 pt-2.5 pb-1"
+                }
+              >
                 <Link
                   href={
                     inAccreditationIdentity

@@ -92,7 +92,7 @@
   gap: 6px;
   padding-top: 2px;
 }
-.actions button {
+.actions :is(button, a) {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -108,7 +108,7 @@
     background-color 0.15s,
     border-color 0.15s;
 }
-.actions button:hover {
+.actions :is(button, a):hover {
   background: var(--showcase-accent-soft);
   border-color: #9ed0ec;
 }
@@ -125,7 +125,7 @@
 .actions button:disabled {
   opacity: 0.55;
 }
-.actions button:focus-visible,
+.actions :is(button, a):focus-visible,
 .provinceSelect:focus-visible,
 .search:focus-within {
   outline: 2px solid var(--showcase-accent);
@@ -705,7 +705,7 @@
     flex-direction: column;
     gap: 16px;
   }
-  .actions button {
+  .actions :is(button, a) {
     font-size: 12px;
   }
   .metrics {

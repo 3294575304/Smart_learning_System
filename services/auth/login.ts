@@ -58,7 +58,7 @@ export async function authenticateLogin(input: {
       status: true,
       mustChangePassword: true,
       passwordHash: true,
-      school: { select: { id: true, name: true } },
+      school: { select: { id: true, name: true, pausedAt: true } },
     },
     take: 2,
   });
@@ -85,7 +85,7 @@ export async function authenticateLogin(input: {
   if (!passwordIsValid) {
     return { status: "rejected", reason: "password_mismatch", school };
   }
-  if (account.status !== UserStatus.ACTIVE) {
+  if (account.status !== UserStatus.ACTIVE || account.school?.pausedAt) {
     return { status: "rejected", reason: "account_inactive", school };
   }
   if (!school) {

@@ -11,6 +11,9 @@ import { AiEvaluationWizard } from "./ai-evaluation-wizard";
 import { BatchReviewDialog, ReviewBadge } from "./batch-review-dialog";
 import { batchReview } from "@/services/accreditation/batch-review";
 import { SchoolDrilldownBar } from "./school-drilldown-bar";
+import { CollegeFiveOverview } from "./college-five-overview";
+import { SupervisionBoard } from "./supervision-board";
+import { ReviewBatchSelect, type ReviewTarget } from "./review-batch-select";
 import { CollegeApprovalWizard } from "./college-approval-wizard";
 import { CollegeAttainmentReviewBoard } from "./college-attainment-review-board";
 import { CollegeMajorsBoard } from "./college-majors-board";
@@ -20,8 +23,9 @@ import { AttainmentVisualizations } from "./attainment-visualizations";
 import { CourseObjectivesTable } from "./course-objectives-table";
 import { MappingPanel } from "./alpha-matrix";
 import { EvaluationReportBoard } from "./evaluation-report-board";
+import { comparisonExportRows, resultSide, type ComparisonExport } from "@/services/accreditation/cohort-results";
 import { NewEvaluation } from "./new-evaluation";
-import { newestFirst, resumeEvaluationStep } from "@/services/accreditation/evaluation-cycles";
+import { sameBatchCandidates, newestFirst, resumeEvaluationStep } from "@/services/accreditation/evaluation-cycles";
 import { InstancesBoard } from "./instances-board";
 import { PlanVersionHub } from "./plan-version-hub";
 import { PointsGroupedView } from "./points-grouped-view";
@@ -50,6 +54,7 @@ import {
 
 type Payload = Awaited<ReturnType<typeof readAccreditation>>;
 const actionLabels: Record<string, string> = {
+  saveComparisonMapping: "跨届毕业要求核对",
   cooperate: "跨院协作申请",
   resolveCooperation: "跨院协作处理",
   verifyStudent: "特殊学籍核对",
@@ -97,6 +102,15 @@ function saveFile(name: string, text: string, type = "application/json") {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function saveCsv(name: string, rows: (string | number | null)[][]) {
+  const csv = rows.map(row => row.map(value => {
+    const text = String(value ?? "");
+    const safe = typeof value === "string" && /^\s*[=+@-]/.test(text) ? "'" + text : text;
+    return '"' + safe.replaceAll('"', '""') + '"';
+  }).join(",")).join("\r\n");
+  saveFile(name + ".csv", csv, "text/csv;charset=utf-8");
+}
+
 export function AccreditationWorkspace({
   preview,
   initialTab = "instances",
@@ -112,6 +126,7 @@ export function AccreditationWorkspace({
   const [selected, setSelected] = useState("");
   const [cycleId, setCycleId] = useState("");
   const [reviewTarget, setReviewTarget] = useState<{workspace: string; id: string} | null>(null);
+  const [missingReview, setMissingReview] = useState<ReviewTarget | null>(null);
   const [tab, setTab] = useState(initialTab);
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -189,6 +204,7 @@ export function AccreditationWorkspace({
     else url.searchParams.delete("cycleId");
     url.searchParams.delete("from");
     url.searchParams.delete("step");
+    for (const key of ["taskId","pointId","course","unavailable"]) url.searchParams.delete(key);
     url.searchParams.delete("subTab");
     url.searchParams.delete("view");
     url.searchParams.delete("review");
@@ -238,14 +254,25 @@ export function AccreditationWorkspace({
         if (background) return;
         if (next.workspace) {
           setSelected(next.workspace.id);
+          setMissingReview(null);
           if (!preview) {
             const url = new URL(window.location.href);
+            const unavailable = url.searchParams.get("unavailable");
+            if (unavailable && !cycle && url.pathname.endsWith("/approval") && id === next.workspace.id) {
+              setMissingReview({id,name:unavailable});
+              setCycleId(next.workspace.cycleId);
+              return;
+            }
             if (url.searchParams.get("view") === "review" &&
               url.searchParams.get("workspaceId") === next.workspace.id &&
               url.searchParams.get("cycleId") === next.workspace.cycleId) {
               setReviewTarget({workspace: next.workspace.id, id: next.workspace.cycleId});
               url.searchParams.delete("view");
             }
+            if (url.searchParams.get("workspaceId")!==next.workspace.id || url.searchParams.get("cycleId")!==next.workspace.cycleId) {
+              for (const key of ["taskId","review","pointId","course"]) url.searchParams.delete(key);
+            }
+            url.searchParams.delete("unavailable");
             url.searchParams.set("workspaceId", next.workspace.id);
             url.searchParams.set("cycleId", next.workspace.cycleId);
             if(evaluationStep) {
@@ -268,7 +295,8 @@ export function AccreditationWorkspace({
   );
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
-    void load(query.get("workspaceId") ?? "", query.get("cycleId") ?? "");
+    const id=query.get("workspaceId") ?? "";
+    void load(id, query.get("cycleId") ?? "");
   }, [load]);
   const workspace = data?.workspace,
     state = workspace?.state;
@@ -325,6 +353,7 @@ export function AccreditationWorkspace({
         scores?: Record<string, Record<string, number | null>>;
         statuses?: Record<string, string>;
       },
+      comparisonReport?: Report,
     ) => void,
   ) {
     if (busy || loading) return false;
@@ -399,7 +428,7 @@ export function AccreditationWorkspace({
           : "已创建"+input.name+"评价，请上传本届培养方案。");
         return true;
       }
-      if (input.action === "export" && onExport) onExport(result.data.report);
+      if (input.action === "export" && onExport) onExport(result.data.report, result.data.comparisonReport);
       if (!preview && input.action === "workspace" && tab !== "permissions") {
         navigateTab("permissions", result.data.id, "");
         return true;
@@ -433,16 +462,25 @@ export function AccreditationWorkspace({
       return next;
     });
   }
-  async function exportReport() {
+  async function exportReport(comparison?: ComparisonExport) {
     if (!report || !state || !cycle) return;
     await mutate(
       {
         action: "export",
         cycleId: cycle.id,
-        reason: "导出毕业要求评价报告",
+        comparisonCycleId: comparison?.cycle.id,
+        reason: comparison ? "导出毕业要求达成度对比 · " + cycle.name + "与" + comparison.cycle.name : "导出毕业要求达成数据",
         format: "report",
       },
-      (report) => {
+      (report, other) => {
+        const current=resultSide(state, cycle, report);
+        if (comparison) {
+          if (!other) throw Error("未读取到对比届次，请刷新后重试");
+          const baseline=resultSide(state, comparison.cycle, other);
+          saveCsv(state.name + "-" + cycle.name + "与" + baseline.name + "对比",
+            comparisonExportRows(state.name, current, baseline, comparison.choices));
+          return;
+        }
         const rows: (string | number | null)[][] = [
           ["专业", state.name, "批次", cycle.name],
           [
@@ -455,7 +493,7 @@ export function AccreditationWorkspace({
                   ? "试算，未经发布"
                   : "未完成，不可作为正式结果",
           ],
-          ["版本", state.version, "阈值", state.threshold],
+          ["版本", current.version, cycle.phase==="历史补录"?"参考阈值":"阈值", current.threshold],
           ["毕业要求", "名称", "达成度", "最低观测点"],
         ];
         report.requirements.forEach((r) =>
@@ -478,7 +516,7 @@ export function AccreditationWorkspace({
             "复核状态",
           ],
         );
-        for (const p of state.points)
+        for (const p of current.plan?.points ?? [])
           for (const t of p.supports)
             for (const g of t.goals) {
               const a = (report.scores ?? cycle.scores)[t.course]?.[g.id];
@@ -493,21 +531,7 @@ export function AccreditationWorkspace({
                 (report.statuses ?? workspace?.statuses)?.[t.course] ?? "",
               ]);
             }
-        saveFile(
-          state.name + "-" + cycle.name + ".csv",
-          rows
-            .map((r) =>
-              r
-                .map((x) => {
-                  const text = String(x ?? "");
-                  const safe = /^\s*[=+@-]/.test(text) ? "'" + text : text;
-                  return '"' + safe.replaceAll('"', '""') + '"';
-                })
-                .join(","),
-            )
-            .join("\r\n"),
-          "text/csv;charset=utf-8",
-        );
+        saveCsv(state.name + "-" + cycle.name, rows);
       },
     );
   }
@@ -567,12 +591,13 @@ export function AccreditationWorkspace({
               ]),
           ...(isSchoolAdmin
             ? ([
+                ["approval", "五步评价核查"],
                 ["plan", "培养方案与大纲"],
                 ["points", "指标点管理"],
                 ["instances", "历届评价档案"],
                 ["courses", "课程目标达成数据"],
                 ["overview", "毕业要求达成度"],
-                ["improvement", "毕业要求评价报告"],
+                ["improvement", "历届对比与持续改进"],
               ] as [string, string][])
             : ([
                 ["wizard", "毕业要求达成度评价"],
@@ -581,7 +606,7 @@ export function AccreditationWorkspace({
                 ["instances", "历届评价档案"],
                 ["courses", "课程目标达成数据"],
                 ["overview", "毕业要求达成度"],
-                ["improvement", "毕业要求评价报告"],
+                ["improvement", "历届对比与持续改进"],
                 ["audit", "评价记录与追溯"],
               ] as [string, string][])),
         ]
@@ -613,6 +638,27 @@ export function AccreditationWorkspace({
   }
   const returnPoint = cycle?.phase === "已退回" && searchParams.get("review") === "point" &&
     searchParams.get("cycleId") === cycle.id ? cycle.attainment?.returnPoint : undefined;
+  const reviewSelector = currentTab==="approval" && cycle && !preview ? (
+    <ReviewBatchSelect data={data} busy={busy||loading} missing={!!missingReview}
+      target={missingReview ?? {id:selected,name:cycle.name,cycleId}}
+      onSelect={({id,name,cycleId:explicit})=>{
+        const matches=sameBatchCandidates(data.summaries,id,name);
+        const batch=explicit ?? (matches.length===1?matches[0].cycleId:undefined);
+        setReviewTarget(null);
+        setNotice("");
+        setError("");
+        if (!batch) {
+          setMissingReview({id,name});
+          const url=new URL(window.location.href);
+          url.searchParams.set("workspaceId",id);
+          url.searchParams.set("unavailable",name);
+          url.searchParams.delete("cycleId");
+          window.history.replaceState(null,"",url);
+          return;
+        }
+        void load(id,batch,undefined,rawStepParam>=1 && rawStepParam<=5 ? rawStepParam : 5);
+      }}/>
+  ) : null;
   const showProgress=!preview && flow && !flow.historical && (
     currentTab==="wizard" || currentTab==="approval" ||
     (currentTab==="overview" && (!isCollegeAdmin||collegeDetailView)) ||
@@ -621,6 +667,11 @@ export function AccreditationWorkspace({
   const currentTabTitle =
     tabs.find((t) => t[0] === currentTab)?.[1] ??
     (currentTab === "permissions" ? "组织与授权引导" : "工程教育认证");
+  if (missingReview && reviewSelector) return <div className="space-y-5">
+    <PageHeader title={currentTabTitle} description="按专业和评价批次查看五步材料及审核进度。"/>
+    {reviewSelector}
+    {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
+  </div>;
   // 院级/专业管理员左侧边栏已展示完整功能菜单，正文不再重复堆叠第二排横向 Tab。
   const showInlineTabs = preview || isSchoolAdmin;
   const roleBadgeText = isSchoolAdmin
@@ -632,7 +683,7 @@ export function AccreditationWorkspace({
         : "任课教师";
   return (
     // Keep the annual board mounted while loading the cohort selected in its row.
-    <ObjectiveProvider key={selected+":"+(currentTab==="plan" && isMajorAdmin ? "plan" : cycleId)} state={state} cycle={cycle} report={report}
+    <ObjectiveProvider key={selected+":"+(currentTab==="improvement" ? "improvement" : currentTab==="plan" && isMajorAdmin ? "plan" : cycleId)} state={state} cycle={cycle} report={report}
       workspaceId={preview||isSchoolAdmin?undefined:workspace?.id} revision={workspace?.revision}>
     <div className="accreditation-workspace w-full min-w-0 space-y-5">
       <PageHeader
@@ -642,13 +693,14 @@ export function AccreditationWorkspace({
         title={currentTabTitle}
         description={
           isSchoolAdmin
-            ? "以校级只读穿透核查视角审阅单专业培养方案、指标点、课程目标与达成度；全校审计留痕与合规督办已统一归口「评价追溯与审计」。"
+            ? "按批次核查五步材料及审核进度。需补正时，可在评价合规检查中下发督办。"
+            : currentTab==="improvement" ? "查看单届毕业要求达成情况，也可以选择另一届进行对比，跟进改进任务。"
             : isCollegeAdmin
               ? currentTab==="home" ? "集中处理本院各专业、各评价批次的培养方案和达成度报告。"
                 : currentTab==="plan" ? "按评价批次核对培养方案、教学大纲和指标点支撑关系，查看修订与审核记录。"
                 : "按毕业要求复核各专业达成度，核对证据、退回补正、发布并手动归档。"
               : currentTab==="instances" ? "查阅历届评价进度、课程快照和评价报告，或继续未完成的评价。"
-              : currentTab==="wizard" ? "按届次管理评价材料，核对达成度结果并提交学院审核。"
+              : currentTab==="wizard" ? "按届次核对达成度结果并提交学院审核，发布后可预览评价报告。"
               : "按专业和年级组织评价，维护培养方案与课程目标映射，汇总课程达成度结果。"
         }
         actions={
@@ -661,14 +713,14 @@ export function AccreditationWorkspace({
               <RefreshCw size={16} />
               {loading ? "正在读取…" : "刷新正式结果"}
             </button>
-            {manager && (
+            {manager && currentTab!=="improvement" && currentTab!=="approval" && (
               <button
                 className={button}
                 disabled={busy || loading || reviewDirty}
-                onClick={exportReport}
+                onClick={() => void exportReport()}
               >
                 <Download size={16} />
-                导出报告
+                导出数据 CSV
               </button>
             )}
             {isCollegeAdmin &&
@@ -696,7 +748,7 @@ export function AccreditationWorkspace({
           </div>
         }
       />
-      {isSchoolAdmin && !preview && (
+      {isSchoolAdmin && !preview && currentTab!=="approval" && (
         <SchoolDrilldownBar
           workspaceId={selected}
           state={state ?? null}
@@ -745,7 +797,8 @@ export function AccreditationWorkspace({
           </button>
         </div>
       )}
-      {!(isMajorAdmin && ["instances", "plan"].includes(currentTab)) && (
+      {reviewSelector}
+      {!reviewSelector && !(isMajorAdmin && ["instances", "plan"].includes(currentTab)) && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200/70 bg-slate-50/70 px-3.5 py-2">
           <label className="flex items-center gap-2 text-xs text-slate-500">
             当前专业
@@ -765,7 +818,7 @@ export function AccreditationWorkspace({
               ))}
             </select>
           </label>
-          {state && (
+          {state && currentTab!=="improvement" && (
             <label className="flex items-center gap-2 text-xs text-slate-500">
               {currentTab==="wizard"?"评价届次":"评价批次"}
               <select
@@ -795,7 +848,7 @@ export function AccreditationWorkspace({
               查看模拟发布
             </Link>
           )}
-          {manager && activeReview && cycle && ["points","courses","improvement"].includes(currentTab) && (
+          {manager && activeReview && cycle && ["points","courses"].includes(currentTab) && (
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
               <span>方案版本 <b className="text-slate-800">{activeReview.plan.version}</b></span>
               <ReviewBadge review={activeReview} onOpen={() => showReview(cycle)} />
@@ -864,7 +917,7 @@ export function AccreditationWorkspace({
             <span>
               你正在处理评价流程{" "}
               <strong>
-                步骤 0{fromWizardStep}（{WIZARD_STEP_TITLES[fromWizardStep]}）
+                步骤 0{fromWizardStep}（{fromWizardStep === 5 && flow?.published ? "评价结果与报告" : WIZARD_STEP_TITLES[fromWizardStep]}）
               </strong>{" "}
               的关联事项；完成后可一键原路返回，不会丢失当前步骤进度。
             </span>
@@ -898,6 +951,10 @@ export function AccreditationWorkspace({
           </div>
         </div>
       )}
+      {isCollegeAdmin && !preview && currentTab==="home" && cycle && (
+        <CollegeFiveOverview data={data} cycleName={cycle.name} collegeId={data.workspaces.find(w=>w.id===selected)?.collegeId}
+          onOpen={(id,batch,step)=>navigateTab("approval",id,batch,{step:String(step)})}/>
+      )}
       {isMajorAdmin && currentTab === "home" && state && (
         <section className={card}>
           <h2 className="mb-2 text-sm font-bold text-slate-900">审核动态</h2>
@@ -916,7 +973,7 @@ export function AccreditationWorkspace({
       )}
       {!preview &&
         currentTab !== "courses" &&
-        currentTab !== "audit" &&
+        currentTab !== "audit" && currentTab !== "approval" &&
         !(currentTab === "overview" && isCollegeAdmin) && (
           <Coordination
             key={selected + cycleId + currentTab}
@@ -959,7 +1016,15 @@ export function AccreditationWorkspace({
       )}
       {manager && state && cycle && report && currentTab === "approval" && (
         <CollegeApprovalWizard
-          key={selected + cycleId + (rawStepParam || "auto")}
+          key={selected + ":" + cycleId}
+          readOnly={isSchoolAdmin}
+          entries={workspace?.approvalEntries}
+          step={rawStepParam || 5}
+          onStepChange={step=>{
+            const url=new URL(window.location.href);
+            url.searchParams.set("step",String(step));
+            window.history.replaceState(null,"",url);
+          }}
           state={state}
           cycle={cycle}
           report={report}
@@ -967,8 +1032,8 @@ export function AccreditationWorkspace({
           sourceProblems={workspace?.sourceProblems ?? []}
           currentUserId={data.user.id}
           busy={busy || loading}
-          onMutate={mutate}
-          onExportReport={exportReport}
+          onMutate={isSchoolAdmin ? async()=>false : mutate}
+          onExportReport={() => void exportReport()}
           onNavigate={(section, options) =>
             navigateTab(section, selected, cycleId, options)
           }
@@ -982,8 +1047,10 @@ export function AccreditationWorkspace({
           cycle={cycle}
           report={report}
           flow={flow}
-          renderApproval={(allowSubmit,locate)=><ApprovalTracker state={state} cycle={cycle} flow={flow} busy={busy||loading} userId={data.user.id} save={mutate} allowSubmit={allowSubmit} locate={locate}/>}
-          initialStep={preview ? resumeEvaluationStep(state,cycle) : !rawStepParam&&(cycle.phase||state.approval?.status==="待审核")?5:wizardStepFromUrl}
+          initialPoint={returnPoint}
+          initialCourse={cycle.phase==="已退回" ? cycle.attainment?.returnIssues?.find(i=>i.course===searchParams.get("course"))?.course : undefined}
+          renderApproval={(allowSubmit,locate)=><ApprovalTracker state={state} cycle={cycle} report={report} flow={flow} busy={busy||loading} userId={data.user.id} save={mutate} allowSubmit={allowSubmit} locate={locate}/>}
+          initialStep={preview ? resumeEvaluationStep(state,cycle) : !rawStepParam&&(cycle.phase || flow.published || state.approval?.status==="待审核")?5:wizardStepFromUrl}
           sourceProblems={workspace?.sourceProblems ?? []}
           clearNotice={() => setNotice("")}
           busy={busy || loading}
@@ -1097,7 +1164,7 @@ export function AccreditationWorkspace({
                   });
                   if (ok) {
                     setNotice(
-                      `已补录并冻结历史归档届次「${payload.name}」（标记为历史补录），现可在「毕业要求评价报告」中直接与本期进行同期对比。`,
+                      `已补录并冻结历史归档届次「${payload.name}」，可在「历届对比与持续改进」中查看。`,
                     );
                   }
                   return ok;
@@ -1199,10 +1266,8 @@ export function AccreditationWorkspace({
                 return data.workspaces
                   .filter((w) => w.collegeId === curCollegeId)
                   .map((w) => {
-                    const matched =
-                      data.summaries.find(
-                        (s) => s.id === w.id && s.name === cycle.name,
-                      );
+                    const matches=sameBatchCandidates(data.summaries,w.id,cycle.name);
+                    const matched=matches.length===1?matches[0]:undefined;
                     return {
                       id: w.id,
                       name: w.name,
@@ -1245,7 +1310,7 @@ export function AccreditationWorkspace({
               initialSubTab={collegeOverviewSubTab}
               busy={busy || loading}
               onMutate={mutate}
-              onExportReport={exportReport}
+              onExportReport={() => void exportReport()}
               onGoApprovalWizard={(step) =>
                 navigateTab("approval", selected, cycleId, { step })
               }
@@ -1289,10 +1354,8 @@ export function AccreditationWorkspace({
                 return data.workspaces
                   .filter((w) => w.collegeId === curCollegeId)
                   .map((w) => {
-                    const matched =
-                      data.summaries.find(
-                        (s) => s.id === w.id && s.name === cycle.name,
-                      );
+                    const matches=sameBatchCandidates(data.summaries,w.id,cycle.name);
+                    const matched=matches.length===1?matches[0]:undefined;
                     return {
                       id: w.id,
                       name: w.name,
@@ -1539,19 +1602,33 @@ export function AccreditationWorkspace({
           )}
         </div>
       )}
+      {!preview && !isSchoolAdmin && manager && workspace && cycle && currentTab==="improvement" && (
+        <SupervisionBoard key={selected+":"+cycle.id} role={isCollegeAdmin ? "college" : "major"} workspaceId={workspace.id} cycleId={cycle.id}/>
+      )}
       {manager && state && cycle && report && currentTab === "improvement" && (
         <EvaluationReportBoard
-          onBackToInstances={
-            fromSource === "instances"
-              ? () => navigateTab("instances", selected, cycle.id)
-              : undefined
-          }
+          onBackToInstances={() => navigateTab("instances", selected, cycle.id)}
+          onCycleChange={(id) => {setNotice(""); void load(selected, id);}}
+          readOnly={effectiveReadOnly}
+          onReview={() => showReview(cycle)}
           state={state}
           cycle={cycle}
           report={report}
-          isCollegeAdmin={isCollegeAdmin}
           busy={busy || loading}
           onExportReport={exportReport}
+          mappingError={notice.startsWith("操作失败") ? notice : undefined}
+          onSaveMapping={(cycleId, comparisonCycleId, requirementId, comparisonRequirementId, reset) =>
+            mutate({
+              action: "saveComparisonMapping",
+              cycleId,
+              comparisonCycleId,
+              requirementId,
+              comparisonRequirementId,
+              reset,
+              reason: reset ? "恢复毕业要求自动对应" : comparisonRequirementId === null
+                ? "确认毕业要求无对应项" : "核对跨届毕业要求对应关系",
+            })
+          }
           onAssignTask={async (courseName) => {
             const due = await adminPrompt({
               title: `分派改进任务 · ${courseName}`,

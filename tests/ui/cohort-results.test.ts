@@ -1,0 +1,260 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { EvaluationReportBoard } from "@/components/accreditation/evaluation-report-board";
+import { evaluate } from "@/services/accreditation/calculation.mjs";
+import {
+  applyComparisonMapping,
+  chooseMapping,
+  comparisonStats,
+  comparisonExportRows,
+  matchedRequirements,
+  orientChoices,
+  pairKey,
+  resultSide,
+  storedChoices,
+} from "@/services/accreditation/cohort-results";
+import type { State, Plan, Cycle } from "@/services/accreditation/schemas";
+Object.assign(globalThis, { React });
+
+function buildState() {
+  const plan: Plan = {
+    name: "软件工程",
+    source: "方案.docx",
+    version: "2023版",
+    confirmed: true,
+    threshold: 0.68,
+    requirements: ["工程知识", "研究"],
+    courses: [
+      {
+        name: "测试",
+        teacher: "",
+        teacherId: "",
+        goals: [
+          { id: "OBJ-1", name: "分析" },
+          { id: "OBJ-2", name: "设计" },
+        ],
+      },
+    ],
+    points: [1, 2].map((i) => ({
+      id: i + "-1",
+      description: "考查内容" + i,
+      supports: [
+        { course: "测试", weight: 1, goals: [{ id: "OBJ-" + i, weight: 1 }] },
+      ],
+    })),
+  };
+  const cycle = (year: string, score: number | null): Cycle => ({
+    id: year,
+    name: year + "级",
+    locked: false,
+    submitted: { 测试: "2026-01-01" },
+    bindings: {},
+    plan: structuredClone(plan),
+    scores: { 测试: { "OBJ-1": score, "OBJ-2": 0.85 } },
+  });
+  const a = cycle("2026", 0.66),
+    b = cycle("2025", 0.72),
+    c = cycle("2024", 0);
+  const state: State = { ...plan, audit: [], cycles: [a, b, c] };
+  for (const old of [b, c])
+    if (old.plan) {
+      old.plan.version = "2020版";
+      old.plan.threshold = 0.6;
+    }
+  return state;
+}
+function render(state: State, index = 0) {
+  const cycle = state.cycles[index];
+  const noop = () => {};
+  return renderToStaticMarkup(
+    React.createElement(EvaluationReportBoard, {
+      state,
+      cycle,
+      report: evaluate(state, cycle.id),
+      busy: false,
+      readOnly: false,
+      onBackToInstances: noop,
+      onCycleChange: noop,
+      onReview: noop,
+      onExportReport: noop,
+      onSaveMapping: async () => true,
+      onAssignTask: noop,
+      onAcceptTask: noop,
+    }),
+  );
+}
+test("主届默认为单届，隐藏对比栏目、交换和其他届的值，切换主届使用其独立阈值", () => {
+  const state = buildState(),
+    before = structuredClone(state);
+  const html = render(state);
+  assert.match(html, /<option value="" selected="">不对比/);
+  for (const text of [
+    "本届达标线",
+    "0.6600",
+    "还差 0.0200",
+    "导出本届 CSV",
+    "改进任务",
+    "查看毕业要求1明细",
+  ])
+    assert.ok(html.includes(text), text);
+  assert.doesNotMatch(
+    html,
+    /可比项|对比结果|差值|交换两个届次|导出对比 CSV|0\.7200/,
+  );
+  assert.match(render(state, 1), /高出 0.1200/);
+  assert.match(render(state, 2), /还差 0.6000/);
+  assert.deepEqual(state, before);
+});
+test("主届缺分时保持待完成，不记入未达标；没有其他届次也能读取本届", () => {
+  const state = buildState();
+  state.cycles.length = 1;
+  state.cycles[0].scores.测试["OBJ-1"] = null;
+  const html = render(state);
+  assert.match(html, /待完成/);
+  assert.doesNotMatch(html, /还差|交换两个届次/);
+});
+test("任意两届双向比较，跨版核对不改变原始成绩和计算依据", () => {
+  const state = buildState(),
+    before = structuredClone(state);
+  const sides = state.cycles.map((c) => resultSide(state, c));
+  for (const l of sides)
+    for (const r of sides)
+      if (l.id !== r.id) {
+        const rows = matchedRequirements(l, r, []);
+        const reversed = matchedRequirements(r, l, []);
+        assert.equal(pairKey(l, r), pairKey(r, l));
+        assert.equal(comparisonStats(rows).compared, 2);
+        assert.equal(rows[0].delta, -Number(reversed[0].delta));
+        const csv = comparisonExportRows(state.name, l, r, []);
+        assert.ok(csv[0].join().includes(l.name + " · " + l.version));
+        assert.ok(csv[0].join().includes(r.name + " · " + r.version));
+        assert.equal(csv[2].at(-1), rows[0].delta);
+        const excluded = chooseMapping([], { left: 1, right: null });
+        assert.equal(
+          comparisonStats(matchedRequirements(l, r, excluded)).compared,
+          1,
+        );
+        assert.equal(
+          comparisonStats(
+            matchedRequirements(r, l, orientChoices(excluded, true)),
+          ).compared,
+          1,
+        );
+        assert.deepEqual(chooseMapping(excluded, { left: 1, right: 2 }), [
+          { left: 1, right: 2 },
+        ]);
+      }
+  assert.deepEqual(state, before);
+});
+const mapping = {
+  action: "saveComparisonMapping" as const,
+  workspaceId: "major",
+  revision: 1,
+  cycleId: "2026",
+  comparisonCycleId: "2025",
+  requirementId: 1,
+  comparisonRequirementId: 1,
+  reason: "核对对应",
+};
+function readMappings(state: State, a = 0, b = 1) {
+  return storedChoices(
+    state,
+    resultSide(state, state.cycles[a]),
+    resultSide(state, state.cycles[b]),
+  );
+}
+test("手动核对按无序届次对保存，交换后可改选、撤销，不影响其他届次和原始评价", () => {
+  const state = buildState();
+  const before = structuredClone(state);
+  assert.deepEqual(readMappings(state), []);
+  assert.throws(
+    () =>
+      applyComparisonMapping(state, { ...mapping, comparisonRequirementId: 2 }),
+    /已关联/,
+  );
+  applyComparisonMapping(state, {
+    ...mapping,
+    requirementId: 2,
+    comparisonRequirementId: null,
+  });
+  applyComparisonMapping(state, { ...mapping, comparisonRequirementId: 2 });
+  applyComparisonMapping(state, { ...mapping, comparisonCycleId: "2024" });
+  const saved: State = JSON.parse(JSON.stringify(state));
+  assert.deepEqual(readMappings(saved), [
+    { left: 2, right: null },
+    { left: 1, right: 2 },
+  ]);
+  assert.deepEqual(readMappings(saved, 1, 0), [
+    { left: null, right: 2 },
+    { left: 2, right: 1 },
+  ]);
+  assert.deepEqual(readMappings(saved, 1, 2), []);
+  applyComparisonMapping(saved, {
+    ...mapping,
+    cycleId: "2025",
+    comparisonCycleId: "2026",
+    requirementId: 2,
+    reset: true,
+  });
+  assert.deepEqual(readMappings(saved), [{ left: 2, right: null }]);
+  applyComparisonMapping(saved, {
+    ...mapping,
+    requirementId: 2,
+    comparisonRequirementId: null,
+    reset: true,
+  });
+  assert.deepEqual(readMappings(saved), []);
+  assert.deepEqual(readMappings(saved, 0, 2), [{ left: 1, right: 1 }]);
+  applyComparisonMapping(saved, {
+    ...mapping,
+    comparisonCycleId: "2024",
+    reset: true,
+  });
+  assert.deepEqual(saved, before);
+});
+test("换版后不沿用旧决定，同版本改名只影响相关要求，成绩和支撑变化按最新证据判断", () => {
+  const state = buildState();
+  applyComparisonMapping(state, mapping);
+  applyComparisonMapping(state, {
+    ...mapping,
+    requirementId: 2,
+    comparisonRequirementId: 2,
+  });
+  const [a, b] = state.cycles;
+  b.scores.测试["OBJ-1"] = 0.7;
+  const rows = () =>
+    matchedRequirements(
+      resultSide(state, a),
+      resultSide(state, b),
+      readMappings(state),
+    );
+  assert.equal(rows()[0].delta, -0.04);
+  b.plan!.points[0].description = "考查内容已变化";
+  assert.equal(rows()[0].kind, "refer");
+  assert.equal(rows()[0].delta, null);
+  b.plan!.requirements[1] = "新要求";
+  assert.deepEqual(readMappings(state), [{ left: 1, right: 1 }]);
+  b.plan!.version = "新版";
+  assert.deepEqual(readMappings(state), []);
+  assert.deepEqual(readMappings(state, 1, 0), []);
+});
+test("冻结报告优先，历史补录不推测支撑，不能参与差值", () => {
+  const state = buildState();
+  const [a, b, c] = state.cycles;
+  b.archivedReport = evaluate(state, b.id);
+  b.scores.测试["OBJ-1"] = 0.99;
+  b.locked = true;
+  const previous = resultSide(state, b);
+  assert.equal(previous.report.requirements[0].value, 0.72);
+  c.phase = "历史补录";
+  c.sourceVersions = { planVersion: "2019版" };
+  c.archivedReport = evaluate(state, c.id);
+  const imported = resultSide(state, c);
+  assert.equal(imported.version, "2019版");
+  assert.equal(imported.plan, null);
+  const rows = matchedRequirements(resultSide(state, a), imported, []);
+  assert.equal(comparisonStats(rows).mean, null);
+  assert.ok(rows.every((r) => r.delta === null));
+});

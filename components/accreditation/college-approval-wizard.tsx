@@ -2,12 +2,26 @@
 import { useState } from "react";
 import { adminConfirm, adminPrompt } from "@/components/ui/admin-dialog";
 import {
+  type ApprovalEntry,
   approvalFlow,
   reviewBlock,
 } from "@/services/accreditation/approval-flow";
 import { archivePaused } from "@/services/accreditation/attainment-review";
 import type { Cycle, State } from "@/services/accreditation/schemas";
 import type { Report } from "@/services/accreditation/calculation.mjs";
+import { getFiveStepSummary } from "@/services/accreditation/five-step-summary";
+import { reviewSteps, stepLabels } from "./college-five-overview";
+import {
+  CollegeReturnIssues,
+  locationLabel,
+  type Issue,
+} from "./college-return-issues";
+import {
+  ReviewFindings,
+  CollegeReviewMaterials,
+  reviewFindings,
+} from "./college-review-materials";
+import { inspectMappings } from "@/services/accreditation/goal-matching";
 import { ObjectiveLink } from "./objective-detail";
 
 const button =
@@ -18,7 +32,7 @@ const danger =
   "rounded-xl border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-700 disabled:opacity-50";
 
 export function CollegeApprovalWizard({
-  state,
+  state: sourceState,
   cycle,
   report,
   statuses,
@@ -28,7 +42,15 @@ export function CollegeApprovalWizard({
   onMutate,
   onExportReport,
   onNavigate,
+  entries = [],
+  step: controlledStep,
+  onStepChange,
+  readOnly = false,
 }: {
+  entries?: ApprovalEntry[];
+  step?: number;
+  onStepChange?: (step: number) => void;
+  readOnly?: boolean;
   state: State;
   cycle: Cycle;
   report: Report;
@@ -43,8 +65,24 @@ export function CollegeApprovalWizard({
     options?: { subTab?: string; view?: string },
   ) => void;
 }) {
+  const frozen = cycle.phase === "已发布" || cycle.locked;
+  const plan = (frozen && cycle.snapshot?.plan) || cycle.plan;
+  const state = plan ? { ...sourceState, ...plan } : sourceState;
   const flow = approvalFlow(state, cycle, report, statuses, sourceProblems);
   const review = cycle.attainment;
+  const [localStep, setLocalStep] = useState(5);
+  const step =
+    controlledStep && [1, 2, 3, 4, 5].includes(controlledStep)
+      ? controlledStep
+      : localStep;
+  const changeStep = (value: number) => {
+    setLocalStep(value);
+    onStepChange?.(value);
+  };
+  const [draft, setDraft] = useState<Issue[]>();
+  const summary = getFiveStepSummary(state, cycle);
+  const mappings = inspectMappings(state);
+  const cards = reviewSteps(summary, state.points.length);
   const identity = [
     cycle.name,
     state.name,
@@ -59,21 +97,35 @@ export function CollegeApprovalWizard({
     rows.find((r) => r.id === selected) ??
     rows.find((r) => !confirmed(r.id)) ??
     rows[0];
-  const reviewer = flow.submitted && currentUserId !== cycle.submittedBy;
+  const reviewer =
+    !readOnly && flow.submitted && currentUserId !== cycle.submittedBy;
   const reviewing = reviewer && !!review?.acceptedAt;
+  const blocks = new Map(
+    flow.required.map((name) => {
+      const course = state.courses.find((c) => c.name === name);
+      const reason = course
+        ? reviewBlock(
+            course,
+            cycle,
+            readOnly ? "" : currentUserId,
+            sourceProblems,
+          )
+        : "缺少课程";
+      return [name, reason] as const;
+    }),
+  );
+  const findings = reviewFindings(
+    state,
+    summary,
+    sourceProblems,
+    flow.published || flow.historical ? new Map() : blocks,
+  );
   const blockers = (id: number) =>
-    state.points
-      .filter((p) => p.id.startsWith(id + "-"))
-      .flatMap((p) =>
-        p.supports.map((s) => {
-          const course = state.courses.find((c) => c.name === s.course);
-          const reason = course
-            ? reviewBlock(course, cycle, currentUserId, sourceProblems)
-            : "缺少课程";
-          return reason ? s.course + " · " + reason : "";
-        }),
+    mappings
+      .filter(
+        (r) => r.point.id.startsWith(id + "-") && blocks.get(r.support.course),
       )
-      .filter(Boolean);
+      .map((r) => r.support.course + " · " + blocks.get(r.support.course));
   const batch = rows
     .filter(
       (r) =>
@@ -83,28 +135,28 @@ export function CollegeApprovalWizard({
         !blockers(r.id).length,
     )
     .map((r) => r.id);
-  const blockedCourses = flow.required.flatMap((name) => {
-    const course = state.courses.find((c) => c.name === name);
-    const reason = course
-      ? reviewBlock(course, cycle, currentUserId, sourceProblems)
-      : "缺少课程";
-    return reason ? [name + " · " + reason] : [];
-  });
+  const blockedCourses = [...blocks.values()].filter(Boolean);
   const pendingLow = rows.filter(
     (r) => !confirmed(r.id) && r.value != null && r.value < state.threshold,
   );
   const save = (step: string, reason: string, data = {}) =>
     onMutate({ action: "workflow", cycleId: cycle.id, step, reason, ...data });
-  async function sendBack(pointId?: string) {
-    const reason = await adminPrompt({
-      title: "退回专业补正" + (pointId ? " · 指标点 " + pointId : ""),
-      message: identity,
-      label: "退回意见",
-      inputType: "textarea",
-      required: true,
-      confirmLabel: "确认退回",
-    });
-    if (reason?.trim()) await save("return", reason.trim(), { pointId });
+  function sendBack(pointId?: string) {
+    setDraft([
+      {
+        step: pointId
+          ? 4
+          : step === 1
+            ? 1
+            : step === 3
+              ? 3
+              : step === 4
+                ? 4
+                : 2,
+        pointId,
+        reason: "",
+      },
+    ]);
   }
   async function confirm(ids: number[]) {
     const low = rows.some(
@@ -186,28 +238,66 @@ export function CollegeApprovalWizard({
           >
             查看达成图表
           </button>
-          <button
-            className={button}
-            onClick={() =>
-              onNavigate("overview", { view: "detail", subTab: "courses" })
-            }
-          >
-            课程证据
-          </button>
-          <button
-            className={button}
-            onClick={() =>
-              onNavigate("overview", { view: "detail", subTab: "coordination" })
-            }
-          >
-            协作与学籍核对
-          </button>
+          {!readOnly && (
+            <>
+              <button
+                className={button}
+                onClick={() =>
+                  onNavigate("overview", { view: "detail", subTab: "courses" })
+                }
+              >
+                课程证据
+              </button>
+              <button
+                className={button}
+                onClick={() =>
+                  onNavigate("overview", {
+                    view: "detail",
+                    subTab: "coordination",
+                  })
+                }
+              >
+                协作与学籍核对
+              </button>
+            </>
+          )}
           {flow.published && (
             <button className={button} onClick={onExportReport}>
-              导出报告
+              导出报告 CSV
             </button>
           )}
         </div>
+      </div>
+      <div
+        aria-label="五步审核"
+        className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5"
+      >
+        {cards.map((card, i) => (
+          <button
+            type="button"
+            key={i}
+            aria-current={step === i + 1 ? "step" : undefined}
+            onClick={() => changeStep(i + 1)}
+            className={
+              "rounded-xl border p-3 text-left transition-colors " +
+              (step === i + 1
+                ? "border-sky-500 bg-sky-50 text-sky-900"
+                : "border-slate-200 hover:bg-slate-50")
+            }
+          >
+            <b>
+              0{i + 1} {stepLabels[i]}
+            </b>
+            <span
+              className={
+                "mt-1 block tabular-nums " +
+                (card.ok ? "text-emerald-700" : "text-slate-600")
+              }
+            >
+              {card.label}
+            </span>
+          </button>
+        ))}
       </div>
       <div
         className={
@@ -218,29 +308,31 @@ export function CollegeApprovalWizard({
         }
       >
         <strong>
-          {flow.submitted && !reviewer
-            ? "本人提交的结果须由其他院级管理员复核"
-            : flow.submitted
-              ? reviewing
-                ? "审核通过并发布后，" +
-                  flow.required.length +
-                  " 门支撑课程将同步通过。"
-                : "请先受理本批次，再统一审核报告与课程证据。"
-              : flow.reportReturned
-                ? "退回意见" +
-                  (review?.returnPoint
-                    ? " · 指标点 " + review.returnPoint
-                    : "") +
-                  "　" +
-                  (cycle.reportReturnReason || "请查看审核记录")
-                : flow.published || flow.historical
-                  ? flow.stage
-                  : state.approval?.status === "待审核"
-                    ? "培养方案已送审，达成度报告尚未提交"
-                    : "等待专业提交达成度报告"}
+          {readOnly
+            ? "校级只读核查 · " + flow.stage
+            : flow.submitted && !reviewer
+              ? "本人提交的结果须由其他院级管理员复核"
+              : flow.submitted
+                ? reviewing
+                  ? "审核通过并发布后，" +
+                    flow.required.length +
+                    " 门支撑课程将同步通过。"
+                  : "请先受理本批次，再统一审核报告与课程证据。"
+                : flow.reportReturned
+                  ? "退回意见" +
+                    (review?.returnPoint
+                      ? " · 指标点 " + review.returnPoint
+                      : "") +
+                    "　" +
+                    (cycle.reportReturnReason || "请查看审核记录")
+                  : flow.published || flow.historical
+                    ? flow.stage
+                    : state.approval?.status === "待审核"
+                      ? "培养方案已送审，达成度报告尚未提交"
+                      : "等待专业提交达成度报告"}
         </strong>
         <div className="flex flex-wrap gap-2">
-          {!cycle.phase && state.approval?.status === "待审核" && (
+          {!readOnly && !cycle.phase && state.approval?.status === "待审核" && (
             <button
               className={button}
               onClick={() => onNavigate("plan", { view: "detail" })}
@@ -290,7 +382,8 @@ export function CollegeApprovalWizard({
               审核通过并发布
             </button>
           )}
-          {cycle.phase === "已发布" &&
+          {!readOnly &&
+            cycle.phase === "已发布" &&
             !cycle.locked &&
             !archivePaused(cycle) && (
               <button
@@ -303,13 +396,70 @@ export function CollegeApprovalWizard({
             )}
         </div>
       </div>
+      {flow.reportReturned && review?.returnIssues?.length ? (
+        <ol className="space-y-2 rounded-xl bg-amber-50 p-3 text-amber-950">
+          {review.returnIssues.map((i, j) => (
+            <li key={j} className="break-words">
+              {j + 1}. {locationLabel(i)} · {i.reason}
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      {entries.some((e) => e.issues?.length) && (
+        <details className="rounded-lg border border-slate-200 p-3">
+          <summary className="cursor-pointer font-semibold text-sky-800">
+            历次退回补正清单
+          </summary>
+          {entries
+            .filter((e) => e.issues?.length)
+            .map((e) => (
+              <div className="mt-3 space-y-1" key={e.id}>
+                <b>
+                  {e.version ? "报告 V" + e.version : e.label} ·{" "}
+                  {new Date(e.createdAt).toLocaleString("zh-CN")}
+                </b>
+                {e.issues?.map((i, j) => (
+                  <p className="break-words" key={j}>
+                    {j + 1}. {locationLabel(i)} · {i.reason}
+                  </p>
+                ))}
+              </div>
+            ))}
+        </details>
+      )}
+      {draft && reviewer && (
+        <CollegeReturnIssues
+          identity={identity}
+          busy={busy}
+          state={state}
+          initial={draft}
+          onClose={() => setDraft(undefined)}
+          onReturn={(issues) =>
+            save(
+              "return",
+              issues.length === 1
+                ? issues[0].reason
+                : issues
+                    .map(
+                      (i, j) =>
+                        j + 1 + ". " + locationLabel(i) + "：" + i.reason,
+                    )
+                    .join("；")
+                    .slice(0, 500),
+              { pointId: issues.find((i) => i.pointId)?.pointId, issues },
+            )
+          }
+        />
+      )}
+      <ReviewFindings
+        busy={busy}
+        items={findings}
+        onReturn={reviewer ? setDraft : undefined}
+      />
       {reviewing && blockedCourses.length > 0 && (
         <p className="text-amber-800">
-          暂不能发布，请核对 {blockedCourses.slice(0, 3).join("、")}
-          {blockedCourses.length > 3
-            ? "等 " + blockedCourses.length + " 门课程"
-            : ""}
-          。
+          暂不能发布，{blockedCourses.length}{" "}
+          门课程需核对，请展开核对清单查看详情。
         </p>
       )}
       {reviewing && pendingLow.length > 0 && (
@@ -323,146 +473,216 @@ export function CollegeApprovalWizard({
           {flow.issues.join("、")}，请退回专业补正。
         </p>
       )}
-      {current ? (
-        <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(185px,30%)_1fr]">
-          <div className="space-y-1">
-            {rows.map((r) => (
-              <button
-                key={r.id}
-                aria-pressed={current.id === r.id}
-                onClick={() => setSelected(r.id)}
-                className={
-                  "flex w-full items-center justify-between gap-2 rounded-xl p-3 text-left " +
-                  (current.id === r.id
-                    ? "bg-sky-50 text-sky-800 ring-1 ring-sky-200"
-                    : "hover:bg-slate-50")
-                }
-              >
-                <span>
-                  {r.id} · {r.name}
-                </span>
-                <span className="shrink-0 text-right tabular-nums">
-                  {r.value?.toFixed(4) ?? "—"}
-                  <br />
-                  <span
+      {step < 4 ? (
+        <CollegeReviewMaterials
+          key={step}
+          step={step}
+          state={state}
+          cycle={cycle}
+          items={findings}
+          onReturn={reviewer ? setDraft : undefined}
+          busy={busy}
+        />
+      ) : (
+        <>
+          <h3 className="font-bold text-slate-900">
+            {step === 4
+              ? "评价数据核对 · 按毕业要求查看支撑关系"
+              : "达成度报告 · 已确认 " +
+                rows.filter((r) => confirmed(r.id)).length +
+                " / " +
+                rows.length +
+                " 项毕业要求"}
+          </h3>
+          {current ? (
+            <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(185px,30%)_1fr]">
+              <div className="space-y-1">
+                {rows.map((r) => (
+                  <button
+                    key={r.id}
+                    aria-pressed={current.id === r.id}
+                    onClick={() => setSelected(r.id)}
                     className={
-                      confirmed(r.id)
-                        ? "text-emerald-700"
-                        : r.value != null && r.value < state.threshold
-                          ? "text-amber-700"
-                          : "text-slate-500"
+                      "flex w-full items-center justify-between gap-2 rounded-xl p-3 text-left " +
+                      (current.id === r.id
+                        ? "bg-sky-50 text-sky-800 ring-1 ring-sky-200"
+                        : "hover:bg-slate-50")
                     }
                   >
-                    {confirmed(r.id)
-                      ? "已确认"
-                      : r.value != null && r.value < state.threshold
-                        ? "未达标"
-                        : flow.submitted
-                          ? "待审核"
-                          : "试算"}
-                  </span>
-                </span>
-              </button>
-            ))}
-          </div>
-          <div className="min-w-0 space-y-3">
-            <h3 className="text-sm font-bold text-slate-900">
-              毕业要求 {current.id} · {current.name}
-            </h3>
-            {current.value != null && current.value < state.threshold && (
-              <p className="rounded-lg bg-amber-50 p-3 text-amber-800">
-                最低指标点 {current.minimum.join("、")}{" "}
-                未达标，需单独记录改进意见。
-              </p>
-            )}
-            {report.points
-              .filter((p) => current.points.includes(p.id))
-              .map((p) => (
-                <article key={p.id} className="space-y-2 rounded-xl border p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <b className="text-slate-900">
-                      指标点 {p.id} · {p.value?.toFixed(4) ?? "待出分"}
-                    </b>
-                    {reviewer && (
-                      <button
-                        className="text-rose-700"
-                        disabled={busy}
-                        onClick={() => void sendBack(p.id)}
+                    <span>
+                      {r.id} · {r.name}
+                    </span>
+                    <span className="shrink-0 text-right tabular-nums">
+                      {r.value?.toFixed(4) ?? "—"}
+                      <br />
+                      <span
+                        className={
+                          confirmed(r.id)
+                            ? "text-emerald-700"
+                            : r.value != null && r.value < state.threshold
+                              ? "text-amber-700"
+                              : "text-slate-500"
+                        }
                       >
-                        退回此指标点
-                      </button>
-                    )}
-                  </div>
-                  <p>{p.description}</p>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left leading-6 tabular-nums">
-                      <thead className="bg-slate-50">
-                        <tr>
-                          {["支撑课程", "权重", "目标", "达成度", "贡献值"].map(
-                            (t) => (
-                              <th className="px-1" key={t}>
-                                {t}
-                              </th>
-                            ),
-                          )}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {p.details.map((d) => {
-                          const ids =
-                            state.points
-                              .find((s) => s.id === p.id)
-                              ?.supports.find((s) => s.course === d.course)
-                              ?.goals ?? [];
-                          return (
-                            <tr
-                              key={d.course}
-                              className="border-b border-slate-100"
-                            >
-                              <td className="p-1">{d.course}</td>
-                              <td>{+(100 * d.weight).toFixed(3)}%</td>
-                              <td>
-                                {ids.map((g) => (
-                                  <ObjectiveLink
-                                    key={g.id}
-                                    course={d.course}
-                                    goal={g.id}
-                                  />
-                                ))}
-                              </td>
-                              <td>{d.value?.toFixed(4) ?? "—"}</td>
-                              <td>
-                                {d.value != null
-                                  ? (d.value * d.weight).toFixed(4)
-                                  : "—"}
-                              </td>
+                        {confirmed(r.id)
+                          ? "已确认"
+                          : r.value != null && r.value < state.threshold
+                            ? "未达标"
+                            : flow.submitted
+                              ? "待审核"
+                              : "试算"}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <div className="min-w-0 space-y-3">
+                <h3 className="text-sm font-bold text-slate-900">
+                  毕业要求 {current.id} · {current.name}
+                </h3>
+                {current.value != null && current.value < state.threshold && (
+                  <p className="rounded-lg bg-amber-50 p-3 text-amber-800">
+                    最低指标点 {current.minimum.join("、")}{" "}
+                    未达标，需单独记录改进意见。
+                  </p>
+                )}
+                {report.points
+                  .filter((p) => current.points.includes(p.id))
+                  .map((p) => (
+                    <article
+                      key={p.id}
+                      className="space-y-2 rounded-xl border p-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <b className="text-slate-900">
+                          指标点 {p.id} · {p.value?.toFixed(4) ?? "待出分"}
+                        </b>
+                        {reviewer && (
+                          <button
+                            className="text-rose-700"
+                            disabled={busy}
+                            onClick={() => void sendBack(p.id)}
+                          >
+                            退回此指标点
+                          </button>
+                        )}
+                      </div>
+                      <p>{p.description}</p>
+                      {step === 4 && (
+                        <p className="text-slate-500">
+                          课程权重和 {Number(p.sum.toFixed(6))} ·
+                          指标点达成度为各课程贡献值之和
+                        </p>
+                      )}
+                      {p.issues.length > 0 && (
+                        <p className="break-words text-amber-800">
+                          {p.issues.join("；")}
+                        </p>
+                      )}
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left leading-6 tabular-nums">
+                          <thead className="bg-slate-50">
+                            <tr>
+                              {[
+                                "支撑课程",
+                                "权重",
+                                "目标",
+                                "达成度",
+                                "贡献值",
+                              ].map((t) => (
+                                <th className="px-1" key={t}>
+                                  {t}
+                                </th>
+                              ))}
                             </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </article>
-              ))}
-            {reviewing &&
-              !confirmed(current.id) &&
-              (blockers(current.id).length ? (
-                <p className="text-amber-800">
-                  {[...new Set(blockers(current.id))].join("、")}
-                </p>
-              ) : (
-                <button
-                  disabled={busy || !!flow.issues.length}
-                  className={primary}
-                  onClick={() => void confirm([current.id])}
-                >
-                  确认本项及证据
-                </button>
-              ))}
-          </div>
-        </div>
-      ) : (
-        <p>暂无毕业要求，等待专业完成资料准备。</p>
+                          </thead>
+                          <tbody>
+                            {p.details.map((d) => {
+                              const relation = mappings.find(
+                                (r) =>
+                                  r.point.id === p.id &&
+                                  r.support.course === d.course,
+                              );
+                              const ids =
+                                relation &&
+                                (relation.valid ||
+                                  flow.published ||
+                                  flow.historical)
+                                  ? relation.support.goals
+                                  : [];
+                              return (
+                                <tr
+                                  key={d.course}
+                                  className="border-b border-slate-100"
+                                >
+                                  <td className="p-1">
+                                    {d.course}
+                                    {step === 4 && (
+                                      <div className="text-[11px] text-slate-500">
+                                        {relation?.support.level ||
+                                          "未标注等级"}{" "}
+                                        ·{" "}
+                                        {!cycle.submitted[d.course]
+                                          ? "待报送"
+                                          : cycle.bindings?.[d.course]
+                                            ? "平台正式成绩"
+                                            : "课程报告 / 手工录入"}
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td>{+(100 * d.weight).toFixed(3)}%</td>
+                                  <td>
+                                    {!ids.length && (
+                                      <span className="text-amber-700">
+                                        待核对
+                                      </span>
+                                    )}
+                                    {ids.map((g) => (
+                                      <ObjectiveLink
+                                        key={g.id}
+                                        course={d.course}
+                                        goal={g.id}
+                                      >
+                                        {g.id} · 查看计算过程
+                                      </ObjectiveLink>
+                                    ))}
+                                  </td>
+                                  <td>{d.value?.toFixed(4) ?? "—"}</td>
+                                  <td>
+                                    {d.value != null
+                                      ? (d.value * d.weight).toFixed(4)
+                                      : "—"}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </article>
+                  ))}
+                {step === 5 &&
+                  reviewing &&
+                  !confirmed(current.id) &&
+                  (blockers(current.id).length ? (
+                    <p className="text-amber-800">
+                      {[...new Set(blockers(current.id))].join("、")}
+                    </p>
+                  ) : (
+                    <button
+                      disabled={busy || !!flow.issues.length}
+                      className={primary}
+                      onClick={() => void confirm([current.id])}
+                    >
+                      确认本项及证据
+                    </button>
+                  ))}
+              </div>
+            </div>
+          ) : (
+            <p>暂无毕业要求，等待专业完成资料准备。</p>
+          )}
+        </>
       )}
     </section>
   );

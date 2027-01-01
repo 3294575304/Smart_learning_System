@@ -51,12 +51,18 @@ export default async function AuditLogsPage({
 
   const initialTab =
     rawParams.tab === "system" ||
-    Boolean(rawParams.keyword || rawParams.action || rawParams.actorId || rawParams.page)
+    Boolean(
+      rawParams.keyword ||
+      rawParams.action ||
+      rawParams.actorId ||
+      rawParams.page,
+    )
       ? "system"
       : "accreditation";
 
   const evalFilters = {
     collegeId: rawParams.collegeId ?? "",
+    cycleId: rawParams.cycleId ?? "",
     workspaceId: rawParams.workspaceId ?? "",
     action: rawParams.evalAction ?? "",
     highRiskOnly: rawParams.highRisk === "1",
@@ -101,6 +107,7 @@ export default async function AuditLogsPage({
       initialTab={initialTab}
       initialFilters={{
         collegeId: evalFilters.collegeId,
+        cycleId: evalFilters.cycleId,
         workspaceId: evalFilters.workspaceId,
         action: evalFilters.action,
         highRiskOnly: evalFilters.highRiskOnly,

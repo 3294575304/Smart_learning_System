@@ -541,7 +541,7 @@ export function InstancesBoard({
           </span>
         }
         title={`补录「${state.name}」历史归档届次`}
-        description="上传往年培养方案/达成度 CSV（或直接填写当年 11 项毕业要求达成度），保存后即冻结为历史归档快照，立即用于「毕业要求评价报告」同期对比，无需重走当前学期审批流。"
+        description="上传往年培养方案或达成度 CSV，也可以直接填写当年的毕业要求达成度。保存后冻结为历史归档快照，可在「历届对比与持续改进」中查看。"
         footer={
           <>
             <button

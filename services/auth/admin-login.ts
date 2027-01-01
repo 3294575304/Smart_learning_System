@@ -42,6 +42,7 @@ export async function authenticateAdminLogin(input: {
       id: true,
       role: true,
       status: true,
+      school: { select: { pausedAt: true } },
       mustChangePassword: true,
       passwordHash: true,
     },
@@ -58,7 +59,8 @@ export async function authenticateAdminLogin(input: {
     matches.length !== 1 ||
     !account ||
     !passwordIsValid ||
-    account.status !== UserStatus.ACTIVE
+    account.status !== UserStatus.ACTIVE ||
+    account.school?.pausedAt
   ) {
     return { status: "rejected" };
   }

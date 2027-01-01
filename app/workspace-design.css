@@ -19,9 +19,6 @@
   height: auto;
   padding-inline: 0;
 }
-[data-sidebar-collapsed="true"] aside nav a {
-  padding-inline: 0;
-}
 /* 折叠时校名保持展开尺寸，避免 ResizeObserver 逐帧缩放；全角色统一教师端侧栏尺寸与折叠动画。 */
 @media (min-width: 64rem) {
   [data-shell-role] .workspace-brand-row > div > div,
@@ -38,6 +35,21 @@
   [data-shell-role] #desktop-sidebar-nav nav a {
     padding-inline: 10px;
   }
+  /* 按滚动条之外的可用宽度居中，折叠偏好不影响手机抽屉。 */
+  [data-sidebar-collapsed="true"] #desktop-sidebar-nav nav {
+    max-width: 56px;
+    padding-inline: 2px;
+  }
+  [data-sidebar-collapsed="true"] #desktop-sidebar-nav nav a {
+    max-width: 36px;
+    margin-inline: auto;
+    padding-inline: 0;
+    justify-content: center;
+  }
+  [data-shell-role="TEACHER"][data-sidebar-collapsed="true"]
+    #desktop-sidebar-nav .teacher-clock {
+    display: none;
+  }
   /* 仅调整桌面主目录，折叠时保留图标位置，底部区不参与分组。 */
   [data-shell-role] #desktop-sidebar-nav > div > nav {
     --group-space: clamp(8px, 1.65vh, 18px);
@@ -53,6 +65,7 @@
   }
   [data-shell-role] #desktop-sidebar-nav .workspace-nav-group {
     margin-bottom: clamp(9px, 1.6vh, 16px);
+    overflow: hidden;
     white-space: nowrap;
   }
   [data-shell-role]
