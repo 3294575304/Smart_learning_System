@@ -1,4 +1,5 @@
 import {
+  type ParsedSpreadsheetMergedRange,
   ParsedSpreadsheetRow,
   ParsedSpreadsheetSheet,
   columnNameFromIndex,
@@ -13,6 +14,20 @@ import {
   type StudentImportMappingCandidate,
   type StudentImportSourceColumn,
 } from "@/services/student-imports/types";
+
+export function mergeAffectsImport(
+  range: ParsedSpreadsheetMergedRange,
+  mappedColumns: ReadonlySet<number>,
+  headerRow?: number,
+) {
+  // 合并表头左上角仍有明确列名，其他被覆盖的列不能作为独立字段。
+  for (const index of mappedColumns) {
+    if (index < range.startColumnIndex || index > range.endColumnIndex) continue;
+    if (headerRow === range.startRow && index === range.startColumnIndex) continue;
+    return true;
+  }
+  return false;
+}
 
 const fieldSynonyms: Record<StudentImportField, readonly string[]> = {
   academicTerm: ["学年学期", "学期", "学年", "term", "semester"],

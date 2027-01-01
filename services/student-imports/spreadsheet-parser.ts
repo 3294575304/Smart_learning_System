@@ -346,7 +346,7 @@ function findEndOfCentralDirectory(data: Buffer): number {
   );
 }
 
-function parseZipEntries(data: Buffer): ZipEntry[] {
+export function parseZipEntries(data: Buffer): ZipEntry[] {
   if (!startsWith(data, Buffer.from("PK", "ascii"))) {
     throw new StudentImportOperationError("XLSX 文件内容不是合法工作簿。", 400);
   }
@@ -435,7 +435,7 @@ function parseZipEntries(data: Buffer): ZipEntry[] {
   return entries;
 }
 
-function extractZipEntry(data: Buffer, entry: ZipEntry): Buffer {
+export function extractZipEntry(data: Buffer, entry: ZipEntry): Buffer {
   if (
     entry.localHeaderOffset + 30 > data.length ||
     data.readUInt32LE(entry.localHeaderOffset) !== ZIP_LOCAL_HEADER_SIGNATURE
@@ -457,7 +457,7 @@ function extractZipEntry(data: Buffer, entry: ZipEntry): Buffer {
 
   const compressed = data.subarray(dataStart, dataEnd);
   if (entry.compressionMethod === 0) return compressed;
-  return inflateRawSync(compressed);
+  return inflateRawSync(compressed, { maxOutputLength: XLSX_MAX_XML_ENTRY_BYTES });
 }
 
 function zipEntryText(
@@ -499,7 +499,7 @@ function resolveWorkbookTarget(target: string): string {
   return parts.join("/");
 }
 
-function parseWorkbookSheets(
+export function parseWorkbookSheets(
   workbookXml: string,
   relationshipsXml: string | null,
 ): Array<{
@@ -827,7 +827,7 @@ function parseOleDirectoryEntries(directory: Buffer): OleDirectoryEntry[] {
   return entries;
 }
 
-function workbookStreamFromXls(data: Buffer): Buffer {
+export function workbookStreamFromXls(data: Buffer): Buffer {
   if (!startsWith(data, XLS_OLE_HEADER)) {
     throw new StudentImportOperationError("XLS 文件内容不是合法工作簿。", 400);
   }
@@ -876,7 +876,7 @@ function workbookStreamFromXls(data: Buffer): Buffer {
   ).subarray(0, workbookEntry.streamSize);
 }
 
-function readBiffRecords(stream: Buffer): BiffRecord[] {
+export function readBiffRecords(stream: Buffer): BiffRecord[] {
   const records: BiffRecord[] = [];
   let offset = 0;
   while (offset + 4 <= stream.length) {
@@ -931,7 +931,7 @@ function readBiffUnicodeString(
   return { value, nextOffset: cursor };
 }
 
-function parseXlsBoundSheets(records: readonly BiffRecord[]): XlsSheetMeta[] {
+export function parseXlsBoundSheets(records: readonly BiffRecord[]): XlsSheetMeta[] {
   const sheets: XlsSheetMeta[] = [];
   for (const record of records) {
     if (record.type !== 0x0085 || record.payload.length < 8) continue;

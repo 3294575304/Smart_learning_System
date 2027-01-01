@@ -74,6 +74,28 @@ function GradeTemplateDialog(props: Props & { close: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  function selectTemplate(files: FileList | null) {
+    if (busy || !files?.length) return;
+    const next = files[0];
+    setFile(undefined);
+    setDet(undefined);
+    setPreview(undefined);
+    setDone(false);
+    setOnlySkipped(false);
+    if (
+      files.length !== 1 ||
+      !next ||
+      !/\.xlsx?$/i.test(next.name) ||
+      !next.size ||
+      next.size > 5 * 1024 * 1024
+    ) {
+      setError("请选择一个非空、最大 5 MB 的 XLS 或 XLSX 文件。");
+      return;
+    }
+    setFile(next);
+    setError("");
+  }
   const valid =
     Object.values(mapping).every((v) => v >= 0) &&
     new Set(Object.values(mapping)).size === 3;
@@ -140,7 +162,7 @@ function GradeTemplateDialog(props: Props & { close: () => void }) {
       } else {
         const link = document.createElement("a");
         link.href = URL.createObjectURL(await response.blob());
-        link.download = file.name.replace(/\.xlsx?$/i, "") + "-已填总评.xlsx";
+        link.download = file.name.replace(/(\.xlsx?)$/i, "-已填总评$1");
         link.click();
         const url = link.href;
         window.setTimeout(() => URL.revokeObjectURL(url), 30000);
@@ -156,6 +178,7 @@ function GradeTemplateDialog(props: Props & { close: () => void }) {
     <EditorDialog
       open
       title="上传模板并填充最终成绩"
+      movable
       busy={busy}
       showCloseButton
       panelClassName="max-w-3xl"
@@ -182,17 +205,44 @@ function GradeTemplateDialog(props: Props & { close: () => void }) {
       <fieldset disabled={busy} className="min-w-0 space-y-4 text-sm">
         {step === 0 && (
           <>
-            <label className="block cursor-pointer rounded-xl border border-dashed border-sky-300 bg-sky-50/50 p-6 text-center">
+            <label
+              onDragOver={(event) => {
+                event.preventDefault();
+                event.dataTransfer.dropEffect = busy ? "none" : "copy";
+                setDragging(!busy);
+              }}
+              onDragLeave={(event) => {
+                if (
+                  !(event.relatedTarget instanceof Node) ||
+                  !event.currentTarget.contains(event.relatedTarget)
+                )
+                  setDragging(false);
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                setDragging(false);
+                selectTemplate(event.dataTransfer.files);
+              }}
+              className={`block cursor-pointer rounded-xl border border-dashed p-6 text-center focus-within:ring-2 focus-within:ring-sky-600 ${dragging ? "border-sky-600 bg-sky-100" : "border-sky-300 bg-sky-50/50"}`}
+            >
               <FileSpreadsheet className="mx-auto mb-3 size-8 text-sky-700" />
-              <strong>{file?.name ?? "选择教务成绩录入模板"}</strong>
+              <strong className="break-all" aria-live="polite">
+                {dragging
+                  ? "松开即可选择模板"
+                  : (file?.name ?? "将成绩模板拖到这里")}
+              </strong>
+              <span className="mx-auto mt-3 block w-fit rounded-md bg-sky-100 px-3 py-2 text-sm text-sky-800">
+                {file ? "点击或拖入文件替换" : "或点击选择文件"}
+              </span>
               <input
-                className="mx-auto mt-3 block max-w-full text-xs file:mr-3 file:rounded-md file:bg-sky-100 file:px-3 file:py-2 file:text-sky-800"
+                className="sr-only"
+                disabled={busy}
                 type="file"
                 accept=".xls,.xlsx"
                 onChange={(e) => {
-                  setFile(e.target.files?.[0]);
-                  setError("");
-                  setDet(undefined);
+                  selectTemplate(e.target.files);
+                  e.target.value = "";
                 }}
               />
             </label>
@@ -201,7 +251,7 @@ function GradeTemplateDialog(props: Props & { close: () => void }) {
               仅接收列特征，识别后可手动调整。
             </p>
             <p className="text-xs text-slate-600">
-              按模板顺序填写四舍五入后的整数总评，已有内容不覆盖。仅导出所选工作表的数据副本，原文件与系统成绩保持不变。
+              按模板顺序填写四舍五入后的整数总评，已有内容不覆盖。导出保留原模板格式和其他工作表，原文件与系统成绩保持不变。
             </p>
           </>
         )}
@@ -345,8 +395,8 @@ function GradeTemplateDialog(props: Props & { close: () => void }) {
               </>
             ) : (
               <p>
-                导出 XLSX
-                数据副本，保留所选表的行序和其他列的值，公式按已有结果导出，不保留原格式、宏和其他工作表。
+                按原模板格式导出，
+                只填写预览中已匹配的空成绩格，其他内容保持不变。
               </p>
             )}
           </>

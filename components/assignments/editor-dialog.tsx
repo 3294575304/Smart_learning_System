@@ -9,6 +9,7 @@ export function EditorDialog({
   title,
   busy = false,
   showCloseButton = false,
+  movable = false,
   placement = "center",
   dialogId,
   closeLabel,
@@ -21,6 +22,7 @@ export function EditorDialog({
   title: string;
   busy?: boolean;
   showCloseButton?: boolean;
+  movable?: boolean;
   placement?: "center" | "right";
   dialogId?: string;
   closeLabel?: string;
@@ -31,18 +33,20 @@ export function EditorDialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const drag = useRef<{ x: number; y: number } | null>(null);
   const titleId = useId();
   const isDrawer = placement === "right";
   useEffect(() => {
     const dialog = ref.current;
     if (open && dialog && !dialog.open) {
+      if (movable) dialog.style.translate = "";
       dialog.showModal();
       // Start at the summary heading, not at an off-screen action button.
       heading.current?.focus();
       dialog.scrollTop = 0;
     }
     if (!open && dialog?.open) dialog.close();
-  }, [open]);
+  }, [open, movable]);
   return (
     <dialog
       ref={ref}
@@ -63,7 +67,46 @@ export function EditorDialog({
     >
       <div
         data-dialog-header=""
-        className="flex items-center justify-between gap-3"
+        className={`flex items-center justify-between gap-3 ${movable ? "cursor-move touch-none select-none" : ""}`}
+        onPointerDown={(event) => {
+          const dialog = ref.current;
+          if (
+            !movable ||
+            !dialog ||
+            !event.isPrimary ||
+            event.button !== 0 ||
+            (event.target as Element).closest("button")
+          )
+            return;
+          const rect = dialog.getBoundingClientRect();
+          drag.current = {
+            x: event.clientX - rect.left,
+            y: event.clientY - rect.top,
+          };
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerMove={(event) => {
+          const dialog = ref.current;
+          if (
+            !drag.current ||
+            !dialog ||
+            !event.currentTarget.hasPointerCapture(event.pointerId)
+          )
+            return;
+          const x =
+            event.clientX -
+            drag.current.x +
+            (dialog.offsetWidth - window.innerWidth) / 2;
+          const y =
+            event.clientY -
+            drag.current.y +
+            (dialog.offsetHeight - window.innerHeight) / 2;
+          // 切换步骤或缩放窗口后，仍将弹窗限制在视口内。
+          dialog.style.translate = `clamp(50% - 50vw, ${x}px, 50vw - 50%) clamp(50% - 50dvh, ${y}px, 50dvh - 50%)`;
+        }}
+        onLostPointerCapture={() => {
+          drag.current = null;
+        }}
       >
         <h2
           ref={heading}

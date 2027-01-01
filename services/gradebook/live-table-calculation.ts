@@ -46,7 +46,7 @@ export interface LiveComponentScoreSnapshot {
   status: LiveComponentStatus;
   /** 百分制分项原始汇总分（0-100，保留最多 4 位小数） */
   score: number | null;
-  /** 形成性评价数据展示/总评加权使用的向上取整整数分 */
+  /** 仅用于展示，计算总评时使用分项原分。 */
   displayScore: number | null;
 }
 
@@ -189,16 +189,16 @@ export function computeLiveStudentGrade(input: {
             ? toFiniteNumber(legacyScoreStr)
             : Number.NaN;
       if (Number.isFinite(fallbackNum)) {
-        const roundedScore = roundHalfUp(fallbackNum, 4);
-        const displayScore = Math.ceil(roundedScore);
+        const componentScore = fallbackNum;
+        const displayScore = roundHalfUp(componentScore, 2);
         if (Number.isFinite(weight) && weight > 0) {
-          courseNumerator += displayScore * weight;
+          courseNumerator += componentScore * weight;
           courseDenominator += weight;
         }
         componentMap[component.id] = {
           componentId: component.id,
           status: "COMPLETE",
-          score: roundedScore,
+          score: componentScore,
           displayScore,
         };
         continue;
@@ -258,7 +258,7 @@ export function computeLiveStudentGrade(input: {
           break;
         }
         normalized.push({
-          score: roundHalfUp((rawScore / maxScore) * 100, 4),
+          score: (rawScore * 100) / maxScore,
           itemWeight: safeItemWeight,
           status: entry.status,
         });
@@ -300,11 +300,11 @@ export function computeLiveStudentGrade(input: {
       hasScoredEntry && bonusPoints > 0
         ? Math.min(100, baseScore + bonusPoints)
         : baseScore;
-    const componentScore = roundHalfUp(withBonus, 4);
-    const displayScore = Math.ceil(componentScore);
+    const componentScore = withBonus;
+    const displayScore = roundHalfUp(componentScore, 2);
 
     if (Number.isFinite(weight) && weight > 0) {
-      courseNumerator += displayScore * weight;
+      courseNumerator += componentScore * weight;
       courseDenominator += weight;
     }
 
@@ -528,14 +528,12 @@ export function computeLiveGradebookOutcomes(input: {
         }
 
         const numerator = active.reduce((sum, item, idx) => {
-          // 与台账展示及总评采用的分项整数分保持一致。
-          const compScore = Math.ceil(
-            student.components[item.componentId]?.score ?? 0,
-          );
+          // 使用原始分项，显示精度不参与加权。
+          const compScore = student.components[item.componentId]?.score ?? 0;
           return sum + compScore * (weights[idx] ?? 0);
         }, 0);
 
-        const score = roundHalfUp(numerator / denominator, 4);
+        const score = numerator / denominator;
         // 与 xlsx-writer.ts outcomeCells(score / 100, maximum) 完全对齐
         const rawIndex = score / 100;
         const attainmentIndex = roundHalfUp(rawIndex, 4);
@@ -555,17 +553,13 @@ export function computeLiveGradebookOutcomes(input: {
 
       const meanScore =
         includedScores.length > 0
-          ? roundHalfUp(
-              includedScores.reduce((sum, s) => sum + s, 0) /
-                includedScores.length,
-              4,
-            )
+          ? includedScores.reduce((sum, s) => sum + s, 0) / includedScores.length
           : null;
       const attainmentIndex =
         meanScore !== null ? roundHalfUp(meanScore / 100, 4) : null;
       const meanWeightedScore =
-        attainmentIndex !== null && maximum > 0
-          ? roundHalfUp(attainmentIndex * maximum, 2)
+        meanScore !== null && maximum > 0
+          ? roundHalfUp((meanScore / 100) * maximum, 2)
           : null;
       const attained =
         meanScore !== null ? meanScore >= safeThresholdScore : null;

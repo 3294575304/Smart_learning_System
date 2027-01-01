@@ -8,6 +8,7 @@ import {
 import { manualSurveySchema } from "@/services/quality-reports/manual-survey";
 import { ReportFlow, ReportSteps } from "./report-flow";
 import { weightedTotal, reportTotal } from "@/services/quality-reports/grade-summary";
+import { roundHalfUp } from "@/services/gradebook/live-table-calculation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -76,6 +77,7 @@ export function StandaloneQualityReportWorkspace({
     "all" | "difference" | "normal" | "special" | "issue" | "fail"
   >("all");
   const [editingRow, setEditingRow] = useState<number | null>(null);
+  const [editingScore, setEditingScore] = useState<string | null>(null);
   const [ledgerQuery, setLedgerQuery] = useState("");
   const [rowOverrides, setRowOverrides] = useState<
     Record<
@@ -2265,6 +2267,7 @@ onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>changeComponent
                                           const val = hasOvScore
                                             ? ov!.componentScores![c.code]
                                             : row.componentScores[c.code];
+                                          const scoreKey = `${row.rowNumber}:${c.code}`;
                                           return (
                                             <td
                                               key={c.code}
@@ -2274,10 +2277,12 @@ onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>changeComponent
                                                 type="number"
                                                 min="0"
                                                 max="100"
-                                                step="0.5"
+                                                step="any"
+                                                onFocus={() => setEditingScore(scoreKey)}
+                                                onBlur={() => setEditingScore(null)}
                                                 disabled={busy} aria-label={`${row.displayName}-${c.name}分数`}
                                                 placeholder="空"
-                                                value={val == null ? "" : val}
+                                                value={val == null ? "" : editingScore === scoreKey ? val : roundHalfUp(val, 2).toFixed(2)}
                                                 onChange={(e) => {
                                                   const raw = e.target.value;
                                                   const parsed =
@@ -2303,7 +2308,7 @@ onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>changeComponent
                                                     },
                                                   }));
                                                 }}
-                                                className={`h-7 w-16 rounded border px-1.5 text-center font-mono text-xs focus:border-sky-600 focus:bg-white focus:outline-none ${
+                                                className={`h-7 w-20 rounded border px-1.5 text-center font-mono text-xs focus:border-sky-600 focus:bg-white focus:outline-none ${
                                                   val == null &&
                                                   row.issueKind === "issue"
                                                     ? "border-red-300 bg-white text-red-700 placeholder:text-red-400"
@@ -2566,7 +2571,7 @@ onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>changeComponent
                                     >
                                       {idx === null
                                         ? `达成阈值 ${th.toFixed(0)}%`
-                                        : `${(idx * 100).toFixed(1)}% · ${achieved ? "达成 ✓" : "未达成 !"}`}
+                                        : `${(idx * 100).toFixed(2)}% · ${achieved ? "达成 ✓" : "未达成 !"}`}
                                     </span>
                                   </div>
                                 );

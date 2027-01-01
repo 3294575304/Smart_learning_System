@@ -1,3 +1,5 @@
+import { roundHalfUp } from "@/services/gradebook/live-table-calculation";
+
 /** 报告与教务回填只取整最终总评，保留台账与目标证据的原始精度。 */
 export function reportTotal(score: number): number {
   return Math.round(score);
@@ -38,10 +40,9 @@ export function weightedTotal(
 ) {
   if (!components.length || components.some((c) => scores[c.code] == null))
     return null;
-  return Number(
-    components
-      .reduce((sum, c) => sum + Math.ceil(Number(scores[c.code])) * c.weight, 0)
-      .toFixed(2),
+  return roundHalfUp(
+    components.reduce((sum, c) => sum + Number(scores[c.code]) * c.weight, 0),
+    2,
   );
 }
 

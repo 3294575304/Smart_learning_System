@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   inferHeaderRow,
+  mergeAffectsImport,
   resolveStudentImportMappings,
   sourceColumnsFromHeaderRow,
 } from "@/services/student-imports/mapping";
@@ -11,6 +12,18 @@ import { columnNameFromIndex } from "@/services/student-imports/spreadsheet-pars
 import type { StudentImportField } from "@/services/student-imports/types";
 import { buildCsvFixture } from "../helpers/student-import-fixtures";
 import { parseSpreadsheetWorkbook } from "@/services/student-imports/spreadsheet-parser";
+
+test("删除异常行后，无关合并列不阻断导入，映射冲突仍需处理", () => {
+  const range = { ref: "L1:N1", startRow: 1, endRow: 1, startColumnIndex: 11, endColumnIndex: 13 };
+  const mapped = new Set([0, 1, 2, 3]);
+  assert.equal(mergeAffectsImport(range, mapped, 1), false);
+  assert.equal(mergeAffectsImport(range, mapped), false);
+  mapped.add(11);
+  assert.equal(mergeAffectsImport(range, mapped, 1), false);
+  assert.equal(mergeAffectsImport(range, mapped), true);
+  mapped.add(12);
+  assert.equal(mergeAffectsImport(range, mapped, 1), true);
+});
 
 function headerRow(values: readonly string[]): ParsedSpreadsheetRow {
   return {

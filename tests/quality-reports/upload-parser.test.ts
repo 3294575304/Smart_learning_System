@@ -99,7 +99,7 @@ test("正式成绩导出在总评后按目标排列加权得分和达成度，�
   assert.doesNotMatch(basic, /课程目标|加权得分|达成度|加权计算参考/u);
   assert.match(basic, /总评成绩/u);
   assert.match(basic, /特殊状态/u);
-  assert.match(basic, /<c r="D3"[^>]*>.*?<v>97<\/v>/u);
+  assert.match(basic, /<c r="D3"[^>]*>.*?<v>96\.25<\/v>/u);
   assert.match(basic, /<c r="H3"[^>]*><v>68\.5<\/v>/u);
   assert.match(basic, /平均分/u);
   assert.equal(parseUploadedGradeWorkbook("xlsx", basicWorkbook).students.length, source.students.length);
@@ -114,18 +114,18 @@ test("正式成绩导出在总评后按目标排列加权得分和达成度，�
     /<c r="M2" t="inlineStr" s="1"><is><t xml:space="preserve"><\/t>/u,
   );
   assert.doesNotMatch(sheet, /加权计算参考|总评说明/u);
-  assert.match(sheet, /<c r="D3" s="9"><f>[^<]+<\/f><v>97<\/v>/u);
-  assert.match(sheet, /<c r="H3" s="11"><v>68\.5<\/v>/u);
+  assert.match(sheet, /<c r="D3" s="6"><f>[^<]+<\/f><v>96\.25<\/v>/u);
+  assert.match(sheet, /<c r="H3" s="7"><v>68\.5<\/v>/u);
   assert.match(sheet, /<c r="I3" s="9"><v>55\.45<\/v>/u);
-  assert.match(sheet, /<c r="J3" s="9"><v>0\.9242<\/v>/u);
+  assert.match(sheet, /<c r="J3" s="6"><v>0\.9242<\/v>/u);
   assert.match(
     sheet,
-    /<c r="L3" t="inlineStr" s="9"><is><t xml:space="preserve"><\/t>/u,
+    /<c r="L3" t="inlineStr" s="6"><is><t xml:space="preserve"><\/t>/u,
   );
   const parsed = parseUploadedGradeWorkbook("xlsx", workbook);
   assert.equal(parsed.students.length, 1);
   assert.equal(parsed.students[0]?.totalScore, 68.5);
-  assert.equal(parsed.students[0]?.componentScores.assignment, 97);
+  assert.equal(parsed.students[0]?.componentScores.assignment, 96.25);
   const changed = fixture().components;
   changed[0].weight = 0.15;
   changed[4].weight = 0.55;
@@ -164,7 +164,7 @@ test("上传成绩工作簿使用正式版式，保留小数并按学号填入�
   const sheet = xmlEntry(workbook, "xl/worksheets/sheet1.xml");
   assert.match(sheet, /<mergeCell ref="I1:J1"\/>/u);
   assert.doesNotMatch(sheet, /加权计算参考|总评说明/u);
-  assert.match(sheet, /<c r="J3" s="9"><v>0\.97<\/v>/u);
+  assert.match(sheet, /<c r="J3" s="6"><v>0\.9625<\/v>/u);
   const parsed = parseUploadedGradeWorkbook("xlsx", workbook);
   assert.equal(parsed.students[0]?.componentScores.final, 96.25);
   assert.equal(parsed.students[0]?.componentScores.assignment, 76.6667);

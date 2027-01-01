@@ -1213,11 +1213,12 @@ export function GradebookWorkspace({
       return <span className="text-slate-400">—{dot}</span>;
     }
     const num = typeof val === "number" ? val : Number(val);
+    const formatted = Number.isFinite(num) ? roundHalfUp(num, 2).toFixed(2) : val;
     if (Number.isFinite(num) && num < 60) {
       return (
         <>
           <span className="rounded bg-rose-50 px-1.5 py-0.5 font-bold text-rose-700 tabular-nums">
-            {val}
+            {formatted}
           </span>
           {dot}
         </>
@@ -1225,7 +1226,7 @@ export function GradebookWorkspace({
     }
     return (
       <span className="text-slate-900 tabular-nums">
-        {val}
+        {formatted}
         {dot}
       </span>
     );
@@ -1327,7 +1328,7 @@ export function GradebookWorkspace({
           disabled={busy}
           aria-label={`修改${student.displayName}成绩`}
           onClick={() => startInlineCell(student.id, colKey)}
-          className="-mx-2 w-16 cursor-text rounded-md border border-transparent px-2 py-1 text-left transition hover:border-slate-200 hover:bg-slate-50"
+          className="-mx-2 w-20 cursor-text rounded-md border border-transparent px-2 py-1 text-left transition hover:border-slate-200 hover:bg-slate-50"
         >
           {renderScoreBadge(
             draft ? (curStatus === "SCORED" ? curScore : null) : displayValue,
@@ -2332,7 +2333,7 @@ export function GradebookWorkspace({
                                       : "font-medium text-slate-800"
                                   }
                                 >
-                                  {cell.attainmentIndex.toFixed(4)}
+                                  {roundHalfUp(cell.attainmentIndex, 2).toFixed(2)}
                                 </span>
                               ) : (
                                 <span className="text-slate-400">—</span>
@@ -2409,7 +2410,7 @@ export function GradebookWorkspace({
                           }`}
                         >
                           {outcome.attainmentIndex !== null
-                            ? outcome.attainmentIndex.toFixed(4)
+                            ? roundHalfUp(outcome.attainmentIndex, 2).toFixed(2)
                             : "—"}
                         </td>,
                       ])}

@@ -1,4 +1,5 @@
 import { deflateRawSync } from "node:zlib";
+import { roundHalfUp } from "@/services/gradebook/live-table-calculation";
 
 import { REPORT_GRADE_STATUS_LABELS } from "./constants";
 import type { QualityReportSourceSnapshot } from "@/services/quality-reports/schemas";
@@ -269,25 +270,17 @@ export function buildGradeWorkbook(
       : [];
   const headerRows = outcomes.length || regular || format === "basic" ? 2 : 1;
   const outcomeStart = source.components.length + 3;
-  const roundComponentScores =
-    (format === "attainment" || format === "basic") && source.sourceType === "PLATFORM";
   const exportComponentScore = (score: number | null | undefined) =>
-    score == null
-      ? null
-      : roundComponentScores
-        ? Math.ceil(score)
-        : !reference
-          ? Number(score.toFixed(4))
-          : score;
+    score == null ? null : reference ? score : Number(score.toFixed(4));
   const outcomeCells = (index: number | null, maximum: number): Cell[] => [
     {
       value:
         index === null || maximum <= 0
           ? null
-          : Number((index * maximum).toFixed(2)),
+          : roundHalfUp(index * maximum, 2),
       style: 8,
     },
-    { value: index === null ? null : Number(index.toFixed(4)), style: 8 },
+    { value: index === null ? null : roundHalfUp(index, 4), style: 3 },
   ];
   const calculationReference = (
     student: QualityReportSourceSnapshot["students"][number],
@@ -384,12 +377,12 @@ export function buildGradeWorkbook(
           formula: regular
             ? undefined
             : `IF('${name.replace(/'/gu, "''")}'!C${componentRow}="","",'${name.replace(/'/gu, "''")}'!C${componentRow})`,
-          style: reference ? 3 : 8,
+          style: 3,
         })),
         // 正式总评是已确认结果，Excel 重算只能更新参考列，不能改写发布成绩。
         {
           value: student.status === "SCORED" ? student.totalScore : null,
-          style: reference ? 4 : 10,
+          style: source.sourceType === "PLATFORM" || reference ? 4 : 10,
         },
         ...outcomes.flatMap((outcome) => {
           const score =
@@ -485,7 +478,7 @@ export function buildGradeWorkbook(
             value: exportComponentScore(
               student.componentScores[component.code],
             ),
-            style: reference ? 3 : 8,
+            style: 3,
           },
           {
             value:
@@ -527,15 +520,9 @@ export function buildGradeWorkbook(
         ["学生人数", source.students.length],
         [
           "总评口径",
-          format === "basic"
-            ? roundComponentScores
-              ? "学生各分项向上取整，仅用于导出。总评采用原成绩记录。"
-              : "分项成绩保留最多四位小数，总评采用原成绩记录。"
-            : roundComponentScores
-            ? "学生各分项向上取整，仅用于导出。总评取自已发布的正式成绩，达成度按原始数据导出。"
-            : !reference
-              ? "分项成绩按上传数据保留最多四位小数。总评及达成度采用报告数据。"
-              : "总评成绩保留已确认结果；加权计算参考随分项调整重算，不覆盖正式成绩。",
+          !reference
+            ? "分项成绩显示两位小数，保留原始计算精度。总评及达成度采用原成绩记录。"
+            : "总评成绩保留已确认结果；加权计算参考随分项调整重算，不覆盖正式成绩。",
         ],
         [
           "缺失与免修",

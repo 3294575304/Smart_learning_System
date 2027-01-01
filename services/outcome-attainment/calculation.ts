@@ -1,6 +1,6 @@
 import { OutcomeStudentStatus, Prisma } from "@prisma/client";
 
-export const OUTCOME_ATTAINMENT_RULE_VERSION = "course-outcome-attainment-v3";
+export const OUTCOME_ATTAINMENT_RULE_VERSION = "course-outcome-attainment-v4";
 export interface ComponentScore {
   componentId: string;
   status: "COMPLETE" | "INCOMPLETE" | "EXEMPT";
@@ -62,15 +62,10 @@ export function calculateStudentOutcome(
     };
   const numerator = included.reduce(
     (sum, item, index) =>
-      // 台账分项与总评使用向上取整后的百分制分数。
-      sum.add(
-        new Prisma.Decimal(item.component!.score!).ceil().mul(weights[index]!),
-      ),
+      sum.add(new Prisma.Decimal(item.component!.score!).mul(weights[index]!)),
     new Prisma.Decimal(0),
   );
-  const score = numerator
-    .div(denominator)
-    .toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP);
+  const score = numerator.div(denominator);
   return {
     status: OutcomeStudentStatus.INCLUDED,
     score,
@@ -87,8 +82,7 @@ export function calculateClassOutcome(
     return { meanScore: null, attainmentIndex: null, attained: null };
   const meanScore = scores
     .reduce((sum, value) => sum.add(value), new Prisma.Decimal(0))
-    .div(scores.length)
-    .toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP);
+    .div(scores.length);
   return {
     meanScore,
     attainmentIndex: meanScore

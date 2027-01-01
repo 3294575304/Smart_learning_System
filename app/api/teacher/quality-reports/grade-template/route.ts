@@ -30,8 +30,10 @@ export async function POST(request: Request) {
         headers: {
           ...headers,
           "Content-Type":
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-          "Content-Disposition": "attachment; filename=grades.xlsx",
+            result.extension === "xls"
+              ? "application/vnd.ms-excel"
+              : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "Content-Disposition": `attachment; filename=grades.${result.extension}`,
         },
       });
     return apiSuccess(result.data, 200, headers);

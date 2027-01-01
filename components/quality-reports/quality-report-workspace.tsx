@@ -1582,7 +1582,7 @@ function ReportContent({
                                     }`}
                                   >
                                     {o.attainmentIndex !== null
-                                      ? o.attainmentIndex.toFixed(4)
+                                      ? Number(o.attainmentIndex.toFixed(2)).toFixed(2)
                                       : "—"}
                                   </span>
                                 </div>

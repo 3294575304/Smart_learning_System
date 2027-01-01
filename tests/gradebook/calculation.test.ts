@@ -36,7 +36,7 @@ function component(
   };
 }
 
-test("总评使用 Decimal，分项向上取整后按权重计算", () => {
+test("总评使用 Decimal，分项按原分加权后保留两位", () => {
   const result = calculateCourseGrade(
     [
       { ...component(GradeValueStatus.SCORED, 33.335, 40), componentId: "c1" },
@@ -45,10 +45,10 @@ test("总评使用 Decimal，分项向上取整后按权重计算", () => {
     null,
   );
   assert.equal(result.status, CourseGradeCalculationStatus.COMPLETE);
-  assert.equal(result.calculatedScore?.toFixed(2), "53.80");
+  assert.equal(result.calculatedScore?.toFixed(2), "53.33");
 });
 
-test("台账显示的整数分项与总评计算口径一致", () => {
+test("台账的小数分项与总评计算口径一致", () => {
   const result = calculateCourseGrade(
     [
       [100, 10],
@@ -61,7 +61,7 @@ test("台账显示的整数分项与总评计算口径一致", () => {
     ),
     null,
   );
-  assert.equal(result.calculatedScore?.toFixed(2), "92.80");
+  assert.equal(result.calculatedScore?.toFixed(2), "92.76");
   assert.equal(result.componentResults[1]?.score, "96.2500");
 });
 

@@ -18,7 +18,16 @@ function percentageLabel(value: Prisma.Decimal) {
   return `${value.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP).toString()}%`;
 }
 
-export function presentCourseGradeComponents(value: unknown) {
+export function presentCourseGradeComponents(
+  value: unknown,
+  snapshot?: Prisma.JsonValue,
+) {
+  // v4 发布时先将分项向上取整，历史折合分必须沿用当时的规则。
+  const legacyCeil =
+    snapshot != null &&
+    typeof snapshot === "object" &&
+    !Array.isArray(snapshot) &&
+    snapshot.calculationRuleVersion === "course-grade-v4";
   const parsed = componentSummarySchema.safeParse(value);
   if (!parsed.success) return [];
 
@@ -48,8 +57,7 @@ export function presentCourseGradeComponents(value: unknown) {
       score: score?.toFixed(2, Prisma.Decimal.ROUND_HALF_UP) ?? null,
       contribution:
         score !== null && included
-          ? score
-              .ceil()
+          ? (legacyCeil ? score.ceil() : score)
               .mul(weight)
               .div(includedWeight)
               .toFixed(2, Prisma.Decimal.ROUND_HALF_UP)

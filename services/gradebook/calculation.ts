@@ -61,10 +61,7 @@ const ZERO_STATUSES = new Set<GradeValueStatus>([
 
 function normalizedEntryScore(entry: GradeCalculationEntry) {
   if (entry.status === GradeValueStatus.SCORED && entry.score !== null) {
-    return entry.score
-      .div(entry.maxScore)
-      .mul(100)
-      .toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP);
+    return entry.score.mul(100).div(entry.maxScore);
   }
   if (ZERO_STATUSES.has(entry.status)) return new Prisma.Decimal(0);
   return null;
@@ -148,20 +145,17 @@ export function calculateCourseGrade(
     )
       ? component.bonus
       : undefined;
-    const componentScore = (
-      bonus ? Prisma.Decimal.min(100, baseScore.plus(bonus.points)) : baseScore
-    ).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP);
-    // Use the same whole-number component scores shown in the gradebook.
-    courseNumerator = courseNumerator.add(
-      componentScore.ceil().mul(component.weight),
-    );
+    const componentScore = bonus
+      ? Prisma.Decimal.min(100, baseScore.plus(bonus.points))
+      : baseScore;
+    courseNumerator = courseNumerator.add(componentScore.mul(component.weight));
     courseDenominator = courseDenominator.add(component.weight);
     componentResults.push({
       componentId: component.componentId,
       code: component.code,
       name: component.name,
       status: "COMPLETE",
-      score: componentScore.toFixed(4),
+      score: componentScore.toFixed(Math.max(4, componentScore.decimalPlaces())),
       weight: component.weight.toFixed(4),
       evidence,
       ...(bonus && {

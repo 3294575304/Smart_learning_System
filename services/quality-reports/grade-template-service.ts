@@ -193,11 +193,11 @@ export async function processGradeTemplate(
       "成绩或模板已变化，请返回上一步重新预览。",
       409,
     );
-  const file = fillTemplate(sheet, header, mapping, rows);
+  const file = fillTemplate(buffer, sheet, header, mapping, rows);
   await audit("导出已填总评成绩模板", {
     ...mapping,
     filled,
     skipped: rows.length - filled,
   });
-  return { file };
+  return { file, extension: buffer[0] === 0x50 ? "xlsx" : "xls" };
 }

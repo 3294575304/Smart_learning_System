@@ -26,7 +26,7 @@ export function CourseGradeBreakdown({
   components: Prisma.JsonValue;
   snapshot: Prisma.JsonValue;
 }) {
-  const items = presentCourseGradeComponents(components);
+  const items = presentCourseGradeComponents(components, snapshot);
   const hasOverride = hasCourseGradeOverride(snapshot);
 
   return (

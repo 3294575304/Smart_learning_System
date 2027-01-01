@@ -232,7 +232,34 @@ test("表内实时计算与正式总评、课程目标达成度及导出 Excel �
   );
 });
 
-test("目标得分使用台账显示的向上取整分项，与正式计算一致", () => {
+test("总评直接按原分加权，不按展示分重算", () => {
+  const components = [10, 5, 5, 20, 60].map((weight, i) => ({
+    id: String(i), name: String(i), weight, enabled: true,
+  }));
+  const live = computeLiveStudentGrade({
+    components,
+    entriesByComponentId: {},
+    fallbackComponentResults: [97, 11.3333, 87, 98.4375, 78.5].map((value, i) => ({
+      componentId: String(i), score: String(value), status: "COMPLETE",
+    })),
+  });
+  assert.equal(live.components["3"]?.displayScore, 98.44);
+  assert.equal(live.effectiveScore?.toFixed(2), "81.40");
+});
+
+test("导入分项参与加权前保留超过四位的小数", () => {
+  const live = computeLiveStudentGrade({
+    components: [{ id: "lab", name: "实验", weight: 100, enabled: true }],
+    entriesByComponentId: {},
+    fallbackComponentResults: [
+      { componentId: "lab", status: "COMPLETE", score: "93.3333333333333" },
+    ],
+  });
+  assert.equal(live.components.lab?.score, 93.3333333333333);
+  assert.equal(live.components.lab?.displayScore, 93.33);
+});
+
+test("目标得分和达成度直接使用原始小数，与正式计算一致", () => {
   const components = [
     { id: "a", name: "平时", weight: 10, enabled: true },
     { id: "b", name: "作业", weight: 5, enabled: true },
@@ -240,7 +267,7 @@ test("目标得分使用台账显示的向上取整分项，与正式计算一�
     { id: "d", name: "实验", weight: 20, enabled: true },
     { id: "e", name: "期末", weight: 60, enabled: true },
   ];
-  const scores = [100, 96.5, 78.5, 100, 89.9];
+  const scores = [97, 11.3333333333333, 87, 98.4375, 78.5];
   const rates = [50, 60, 60, 50, 60];
   const mappings = components.map((component, index) => ({
     componentId: component.id,
@@ -264,7 +291,7 @@ test("目标得分使用台账显示的向上取整分项，与正式计算一�
               componentId: component.id,
               status: "COMPLETE" as const,
               score: scores[index]!,
-              displayScore: Math.ceil(scores[index]!),
+              displayScore: Number(scores[index]!.toFixed(2)),
             },
           ]),
         ),
@@ -284,8 +311,8 @@ test("目标得分使用台账显示的向上取整分项，与正式计算一�
     })),
     d(60),
   );
-  assert.equal(live.studentOutcomes.s?.o?.weightedScore, 52.68);
-  assert.equal(live.studentOutcomes.s?.o?.attainmentIndex, 0.9242);
+  assert.equal(live.studentOutcomes.s?.o?.weightedScore, 45.90);
+  assert.equal(live.studentOutcomes.s?.o?.attainmentIndex, 0.8053);
   assert.equal(
     live.studentOutcomes.s?.o?.score?.toFixed(4),
     formal.score?.toFixed(4),

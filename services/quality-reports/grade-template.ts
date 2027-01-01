@@ -7,7 +7,7 @@ import {
 } from "@/services/student-imports/spreadsheet-parser";
 import { QualityReportOperationError } from "./errors";
 import { reportTotal } from "./grade-summary";
-import { writeWorkbook } from "./xlsx-writer";
+import { fillXls, fillXlsx } from "./template-workbook";
 import type { QualityReportSourceSnapshot } from "./schemas";
 import { studentRosterMimeTypes } from "@/services/course-files/config";
 
@@ -209,48 +209,40 @@ export function previewGrades(
   });
 }
 export function fillTemplate(
+  buffer: Buffer,
   sheet: ParsedSpreadsheetSheet,
   header: number,
   mapping: GradeColumns,
   preview: ReturnType<typeof previewGrades>,
 ) {
-  const updates = new Map(
-    preview.filter((r) => r.score !== null).map((r) => [r.row, r.score]),
-  );
+  const updates = new Map<number, number>();
+  for (const row of preview)
+    if (row.score !== null) updates.set(row.row, row.score);
   const { columns } = describeColumns(sheet, header);
   const textScore = /文本|\btext\b/i.test(columns[mapping.score]?.label ?? "");
-  const rows = Array.from({ length: sheet.rows.at(-1)?.rowNumber ?? 0 }, () =>
-    Array.from(
-      { length: columns.length },
-      (): { value: string | number | null } => ({ value: null }),
-    ),
-  );
-  for (const r of sheet.rows) {
-    const target = rows[r.rowNumber - 1];
-    if (!target) continue;
-    for (const c of r.cells) {
-      if (c.columnIndex >= columns.length) continue;
-      target[c.columnIndex] = {
-        value:
-          c.type === "number" &&
-          c.columnIndex !== mapping.studentNo &&
-          c.value !== "" &&
-          Number.isFinite(Number(c.value))
-            ? Number(c.value)
-            : c.value,
-      };
+  const ext = buffer[0] === 0x50 ? "xlsx" : "xls";
+  try {
+    const output =
+      ext === "xls"
+        ? fillXls(buffer, sheet.index, mapping.score, updates)
+        : fillXlsx(buffer, sheet.index, mapping.score, updates, textScore);
+    const check = parseSpreadsheetWorkbook(ext, output).sheets[sheet.index];
+    if (!check || check.name !== sheet.name) throw new Error();
+    for (const row of check.rows) {
+      const score = updates.get(row.rowNumber);
+      if (score === undefined) continue;
+      if (
+        row.cells.find((c) => c.columnIndex === mapping.score)?.value !==
+        String(score)
+      )
+        throw new Error();
+      updates.delete(row.rowNumber);
     }
-    const value = updates.get(r.rowNumber);
-    if (value != null)
-      target[mapping.score] = { value: textScore ? String(value) : value };
+    if (updates.size) throw new Error();
+    return output;
+  } catch {
+    throw new QualityReportOperationError(
+      "无法安全保留此模板的格式，请另存为无宏 XLSX 文件后重试。",
+    );
   }
-  return writeWorkbook([
-    {
-      name: sheet.name,
-      rows,
-      widths: columns.map(() => 20),
-      headerRows: header,
-      merges: sheet.mergedRanges.map((m) => m.ref),
-    },
-  ]);
 }

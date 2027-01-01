@@ -84,6 +84,7 @@ function previewInput(input: {
   sheetName?: string;
   headerRowNumber?: number;
   fieldMappings?: Record<string, number>;
+  excludedRowNumbers?: number[];
   confirmMapping?: boolean;
   page?: number;
   pageSize?: number;
@@ -656,6 +657,45 @@ test("无错误预览可以确认字段映射，旧批次按文件和映射保�
       firstPreview.batch.mappingConfig.contentHash,
     );
     assert.equal(secondPreview.batch.sourceFileVersionId, secondFile.id);
+  } finally {
+    await cleanup(context);
+  }
+});
+
+test("排除异常行后，未映射的合并表头不阻止确认名单", async () => {
+  const context = await createImportContext();
+  try {
+    const row = [
+      "2026-2027-1", context.courseNo, "000000000000000101", "学生甲", "软件1班",
+    ];
+    const file = await createRosterFile(context, {
+      data: buildXlsxFixture([{
+        name: "Roster",
+        headers: [...officialStudentRosterHeaders, "附注", "附加信息", "", ""],
+        rows: [row, row],
+        mergedRanges: ["L1:N1"],
+      }]),
+      format: "xlsx",
+      fileName: "roster.xlsx",
+    });
+    for (const excludedRowNumbers of [[], [3]]) {
+      const preview = await previewTeacherStudentImportFromFile(
+        context.teacherId,
+        file.id,
+        previewInput({
+          classroomId: context.classroomId,
+          confirmMapping: true,
+          excludedRowNumbers,
+        }),
+        auditContext,
+        { storage: context.storage },
+      );
+      context.batchIds.push(preview.batch.id);
+      assert.equal(preview.batch.summary.canImport, excludedRowNumbers.length === 1);
+      if (excludedRowNumbers.length) {
+        assert.equal(preview.batch.status, StudentImportBatchStatus.CONFIRMED);
+      }
+    }
   } finally {
     await cleanup(context);
   }

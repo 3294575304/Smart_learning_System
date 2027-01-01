@@ -81,6 +81,7 @@ import { auditQualityReportDraft } from "@/services/quality-reports/quality-audi
 import { getStorageService } from "@/services/storage";
 import {
   computeLiveGradebookOutcomes,
+  roundHalfUp,
   computeLiveStudentGrade,
   type LiveItemEntryInput,
   type LiveStudentGradePreview,
@@ -2289,7 +2290,7 @@ export async function getTeacherQualityReports(
             componentId: item.componentId,
             status,
             score: Number.isFinite(num) ? num : null,
-            displayScore: Number.isFinite(num) ? Math.ceil(num) : null,
+            displayScore: Number.isFinite(num) ? roundHalfUp(num, 2) : null,
           };
           if (status !== "COMPLETE") {
             const compName =

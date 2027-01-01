@@ -1463,7 +1463,7 @@ export function CourseObjectiveWorkbench({
                               </Link>
                             </td>
                             <td className="px-3.5 py-2.5 text-right font-bold text-rose-700 tabular-nums">
-                              {stu.attainmentIndex.toFixed(4)}
+                              {stu.attainmentIndex.toFixed(2)}
                             </td>
                             <td className="px-3.5 py-2.5">
                               <div className="flex flex-wrap items-center gap-1.5">

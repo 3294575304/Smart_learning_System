@@ -38,6 +38,7 @@ import {
 import type { StudentRosterExtension } from "@/services/course-files/config";
 import {
   inferHeaderRow,
+  mergeAffectsImport,
   resolveStudentImportMappings,
   sourceColumnsFromHeaderRow,
 } from "@/services/student-imports/mapping";
@@ -1355,6 +1356,10 @@ function prepareRows(
     (rowIssue) => rowIssue.level === "error",
   );
 
+  const mappedColumns = new Set(mappings.map((m) => m.sourceColumnIndex));
+  const mappedRanges = sheet.mergedRanges.filter((range) =>
+    mergeAffectsImport(range, mappedColumns),
+  );
   const prepared = rows.map((row): PreparedPreviewRow => {
     const rowIssues: StudentImportIssue[] = [];
     if (isRowBlank(row)) {
@@ -1369,7 +1374,7 @@ function prepareRows(
     }
 
     rowIssues.push(...rowFormulaIssues(row, mappings));
-    rowIssues.push(...rowMergedCellIssues(row, sheet.mergedRanges));
+    rowIssues.push(...rowMergedCellIssues(row, mappedRanges));
 
     const mappedValues = buildMappedValues(row, mappings);
     const sourceRow = sourceRowPayload(
@@ -1506,18 +1511,14 @@ function batchIssuesForPreview(
   const mappedColumnIndexes = new Set(
     mappings.map((mapping) => mapping.sourceColumnIndex),
   );
-  if (
-    sheet.mergedRanges.some(
-      (range) =>
-        headerRow.rowNumber >= range.startRow &&
-        headerRow.rowNumber <= range.endRow,
-    )
-  ) {
+  const conflict = mergedRangesForRow(headerRow.rowNumber, sheet.mergedRanges)
+    .find((range) => mergeAffectsImport(range, mappedColumnIndexes, headerRow.rowNumber));
+  if (conflict) {
     issues.push(
       issue(
         "error",
         "MERGED_HEADER_ROW",
-        "表头行包含合并单元格，请取消合并后重新预览。",
+        `表头合并区域 ${conflict.ref} 覆盖了映射列，请调整映射或取消合并后重新预览。`,
         { field: "header" },
       ),
     );

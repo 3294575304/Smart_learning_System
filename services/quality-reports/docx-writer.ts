@@ -170,7 +170,7 @@ export async function buildQualityReportDocx(
         .filter((item) => calculatedCodes.has(item.code))
         .map(
           (item) =>
-            `${item.code} ${item.title}：${(item.attainmentIndex ?? item.computedAttainmentIndex)?.toFixed(4)}`,
+            `${item.code} ${item.title}：${(item.attainmentIndex ?? item.computedAttainmentIndex)?.toFixed(2)}`,
         )
         .join("\n"),
       outcomeDetails: normalized.outcomeDetails

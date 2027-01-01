@@ -28,6 +28,7 @@ import {
 import { studentGradeItems } from "@/services/gradebook/student-grade-items";
 import {
   computeLiveGradebookOutcomes,
+  roundHalfUp,
   type LiveComponentScoreSnapshot,
 } from "@/services/gradebook/live-table-calculation";
 import { groupCourseGradebooks } from "@/services/gradebook/overview";
@@ -2143,7 +2144,7 @@ export async function getTeacherCourseGradebookDirectory(
                 ? item.status
                 : "INCOMPLETE",
             score: Number.isFinite(num) ? num : null,
-            displayScore: Number.isFinite(num) ? Math.ceil(num) : null,
+            displayScore: Number.isFinite(num) ? roundHalfUp(num, 2) : null,
           };
         }
         studentComponentInputs.push({

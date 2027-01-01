@@ -1,7 +1,11 @@
 import test from "node:test";
+import * as CFB from "cfb";
+import { unzipSync } from "fflate";
+import { buildXlsFixture } from "../helpers/student-import-fixtures";
 import assert from "node:assert/strict";
 import {
   parseSpreadsheetWorkbook,
+  workbookStreamFromXls,
   parsedRowValues,
 } from "@/services/student-imports/spreadsheet-parser";
 import {
@@ -91,7 +95,7 @@ test("模板按学号与姓名核对，保留前导零、行序、原值与真�
   );
   const out = parseSpreadsheetWorkbook(
     "xlsx",
-    fillTemplate(sheet, header, mapping, preview),
+    fillTemplate(file, sheet, header, mapping, preview),
   ).sheets[0];
   assert.ok(out);
   assert.equal(
@@ -121,6 +125,88 @@ test("存在已填总评列时优先识别空成绩列", () => {
   assert.ok(sheet);
   assert.equal(describeColumns(sheet, 1).mapping.score, 3);
 });
+test("原格式回填保留其他工作表、样式、列宽和公式", () => {
+  const original = writeWorkbook([
+    { name: "说明", widths: [18], rows: [[{ value: "保留本表" }]] },
+    {
+      name: "成绩",
+      widths: [21, 12, 15, 23],
+      rows: [
+        ["学号", "姓名", "成绩", "公式"].map((value) => ({ value })),
+        [
+          { value: "001" },
+          { value: "甲" },
+          { value: null, style: 3 },
+          { value: 2, formula: "1+1" },
+        ],
+      ],
+    },
+  ]);
+  const sheet = parseSpreadsheetWorkbook("xlsx", original).sheets[1];
+  assert.ok(sheet);
+  const mapping = { studentNo: 0, name: 1, score: 2 };
+  const result = fillTemplate(
+    original,
+    sheet,
+    1,
+    mapping,
+    previewGrades(sheet, 1, mapping, [student("001", 89.5)]),
+  );
+  const before = unzipSync(original),
+    after = unzipSync(result);
+  const path = "xl/worksheets/sheet2.xml";
+  for (const key of Object.keys(before))
+    if (key !== path) assert.deepEqual(after[key], before[key]);
+  const normalize = (bytes: Uint8Array) =>
+    Buffer.from(bytes)
+      .toString()
+      .replace(/<c r="C2"[^>]*?(?:\/>|>[\s\S]*?<\/c>)/, "");
+  assert.equal(normalize(after[path]!), normalize(before[path]!));
+  assert.match(
+    Buffer.from(after[path]!).toString(),
+    /<c r="C2" s="\d+"><v>90<\/v>/,
+  );
+});
+
+test("XLS 模板仅写空分数，保留既有成绩和文本学号", () => {
+  const fixture = buildXlsFixture({
+    name: "录入",
+    headers: ["学号", "姓名", "成绩"],
+    rows: [
+      ["001", "甲", ""],
+      ["002", "乙", "78"],
+    ],
+  });
+  // 解析器的最小夹具没有完整目录树，按 BIFF8 常规扇区大小构建可编辑的 OLE 文件。
+  const book = CFB.utils.cfb_new();
+  const stream = Buffer.alloc(4096);
+  workbookStreamFromXls(fixture).copy(stream);
+  CFB.utils.cfb_add(book, "Workbook", stream);
+  const original = Buffer.from(CFB.write(book, { type: "buffer" }));
+  const sheet = parseSpreadsheetWorkbook("xls", original).sheets[0];
+  assert.ok(sheet);
+  const mapping = { studentNo: 0, name: 1, score: 2 };
+  const result = fillTemplate(
+    original,
+    sheet,
+    1,
+    mapping,
+    previewGrades(sheet, 1, mapping, [
+      student("001", 80.5),
+      student("002", 60, "乙"),
+    ]),
+  );
+  assert.deepEqual(
+    parseSpreadsheetWorkbook("xls", result)
+      .sheets[0]?.rows.slice(1)
+      .map(parsedRowValues),
+    [
+      ["001", "甲", "81"],
+      ["002", "乙", "78"],
+    ],
+  );
+});
+
 test("成绩列可手选，禁止重叠，错误文件受控拒绝", async () => {
   assert.equal(
     mappingSchema.safeParse({ studentNo: 0, name: 1, score: 1 }).success,
