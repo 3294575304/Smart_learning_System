@@ -290,7 +290,7 @@ export async function executeClaimedStandaloneSyllabusParseJob(
       provider,
       {
         courseHint: {
-          name: input.hint.courseName || "Python 程序设计",
+          name: input.hint.courseName || "待识别课程",
           courseNo: input.hint.courseNo || "待填写",
           term: input.hint.term || "待填写",
         },

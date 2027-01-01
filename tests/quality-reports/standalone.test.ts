@@ -106,6 +106,10 @@ test("一键生成的两张表复用试算修正，按学号对齐，保留零�
     grade,
     null,
   );
+  assert.deepEqual(
+    preview.ledger.rows.map((row) => row.studentNo),
+    ["002", "001", "003", "004", "005"],
+  );
   const attainment = buildFormativeWorkbook(source, "attainment");
   const regular = buildFormativeWorkbook(source, "regular");
   const fullBook = parseSpreadsheetWorkbook("xlsx", attainment);
@@ -116,7 +120,7 @@ test("一键生成的两张表复用试算修正，按学号对齐，保留零�
   );
   assert.deepEqual(
     regularBook.sheets.map((s) => s.name),
-    ["平时成绩表"],
+    ["总评成绩表"],
   );
   const full = fullBook.sheets[0].rows.map(parsedRowValues);
   const grades = regularBook.sheets[0].rows.map(parsedRowValues);
@@ -146,7 +150,7 @@ test("一键生成的两张表复用试算修正，按学号对齐，保留零�
     "达成度",
     "",
   ]);
-  assert.deepEqual(full[2], [
+  assert.deepEqual(full[3], [
     "001",
     "=1+1",
     "80",
@@ -159,7 +163,11 @@ test("一键生成的两张表复用试算修正，按学号对齐，保留零�
     "0.7",
     "",
   ]);
-  assert.deepEqual(full[3].slice(5), ["", "", "", "", "", "缺考"]);
+  assert.deepEqual(full[2].slice(5), ["", "", "", "", "", "缺考"]);
+  assert.deepEqual(
+    full.slice(2, -1).map((row) => row[0]),
+    ["002", "001", "003", "004", "005"],
+  );
   assert.equal(full[4][10], "未录入");
   assert.deepEqual(full[5].slice(5, 10), ["0", "0", "0", "0", "0"]);
   const average = full.at(-1);
@@ -183,7 +191,7 @@ test("一键生成的两张表复用试算修正，按学号对齐，保留零�
     "作业",
     "实验",
     "期末",
-    "平时成绩",
+    "总评成绩",
     "特殊状态",
   ]);
   assert.deepEqual(grades[1], [
@@ -201,7 +209,7 @@ test("一键生成的两张表复用试算修正，按学号对齐，保留零�
   );
   assert.deepEqual(
     grades.slice(2, -1).map((row) => row[5]),
-    ["77", "", "", "0", ""],
+    ["", "77", "", "0", ""],
   );
   assert.equal(formativeExportSchema.safeParse("other").success, false);
   for (const buffer of [attainment, regular]) {
@@ -232,10 +240,20 @@ test("一键生成按目标直接采用问卷达成度，试算和生成快照�
     survey: undefined,
     manualSurvey: { outcomes: [{ code: "1", attainment: 0.85 }] },
   };
-  const preview = await previewStandaloneQualityReport("test", input, grade, null);
+  const preview = await previewStandaloneQualityReport(
+    "test",
+    input,
+    grade,
+    null,
+  );
   assert.equal(preview.outcomes[0]?.surveyNormalized, 0.85);
   assert.equal(preview.survey?.responseCount, null);
-  const { source } = await prepareStandaloneQualityReport("test", input, grade, null);
+  const { source } = await prepareStandaloneQualityReport(
+    "test",
+    input,
+    grade,
+    null,
+  );
   assert.deepEqual(source.survey?.outcomes[0], {
     code: "1",
     title: "目标 1",
@@ -250,31 +268,53 @@ test("一键生成按目标直接采用问卷达成度，试算和生成快照�
     null,
   );
   assert.equal(skipped.survey, null);
-  assert.equal(skipped.outcomes[0]?.attainmentIndex, preview.outcomes[0]?.attainmentIndex);
-  assert.equal(standaloneInputSchema.safeParse({ ...input, survey: valid.survey }).success, false);
+  assert.equal(
+    skipped.outcomes[0]?.attainmentIndex,
+    preview.outcomes[0]?.attainmentIndex,
+  );
+  assert.equal(
+    standaloneInputSchema.safeParse({ ...input, survey: valid.survey }).success,
+    false,
+  );
   await assert.rejects(
     () => prepareStandaloneQualityReport("test", input, grade, grade),
     /问卷汇总文件/u,
   );
   await assert.rejects(
-    () => previewStandaloneQualityReport("test", {
-      ...input,
-      manualSurvey: { outcomes: [{ code: "2", attainment: 0.85 }] },
-    }, grade, null),
+    () =>
+      previewStandaloneQualityReport(
+        "test",
+        {
+          ...input,
+          manualSurvey: { outcomes: [{ code: "2", attainment: 0.85 }] },
+        },
+        grade,
+        null,
+      ),
     /目标编码/u,
   );
 });
 
 test("配置错误返回明确的 400 提示，不进入成绩读取", async () => {
   await assert.rejects(
-    previewStandaloneQualityReport("test", { ...valid, courseName: " " }, null, null),
+    previewStandaloneQualityReport(
+      "test",
+      { ...valid, courseName: " " },
+      null,
+      null,
+    ),
     { status: 400, message: "请填写课程名称。" },
   );
   await assert.rejects(
-    previewStandaloneQualityReport("test", {
-      ...valid,
-      grade: { components: [{ ...valid.grade.components[0], weight: 0.8 }] },
-    }, null, null),
+    previewStandaloneQualityReport(
+      "test",
+      {
+        ...valid,
+        grade: { components: [{ ...valid.grade.components[0], weight: 0.8 }] },
+      },
+      null,
+      null,
+    ),
     { status: 400, message: "成绩项目权重之和必须为 100%。" },
   );
 });
@@ -282,8 +322,7 @@ test("配置错误返回明确的 400 提示，不进入成绩读取", async () 
 test("独立报告要求总评权重和目标分配各为 100%", () => {
   assert.equal(standaloneInputSchema.safeParse(valid).success, true);
   assert.equal(
-    standaloneInputSchema.safeParse({ ...valid, courseName: " " })
-      .success,
+    standaloneInputSchema.safeParse({ ...valid, courseName: " " }).success,
     false,
   );
   assert.equal(
@@ -454,14 +493,30 @@ test("逐人对照原表总评，按空行后的物理行号修正", async () =>
 
 test("原表总评仅供参考，旧客户端选用原表也始终按加权结果生成", async () => {
   const input = {
-    ...valid, survey: undefined,
+    ...valid,
+    survey: undefined,
     grade: { ...valid.grade, totalBasis: "original", studentNoColumn: "学号" },
   };
   for (const total of ["90", "", "无效"]) {
-    const file = new File(["学号,考试成绩,总评成绩\n001,59," + total + "\n"], "sample.csv", { type: "text/csv" });
-    const result = await previewStandaloneQualityReport("test", input, file, null);
-    assert.deepEqual(result.distribution.map(b => b.count), [0, 0, 0, 0, 1]);
-    assert.equal(result.ledger.rows[0]?.totalDelta, total === "90" ? -31 : null);
+    const file = new File(
+      ["学号,考试成绩,总评成绩\n001,59," + total + "\n"],
+      "sample.csv",
+      { type: "text/csv" },
+    );
+    const result = await previewStandaloneQualityReport(
+      "test",
+      input,
+      file,
+      null,
+    );
+    assert.deepEqual(
+      result.distribution.map((b) => b.count),
+      [0, 0, 0, 0, 1],
+    );
+    assert.equal(
+      result.ledger.rows[0]?.totalDelta,
+      total === "90" ? -31 : null,
+    );
     assert.equal(result.ledger.issueCount, 0);
     assert.equal(result.ledger.rows[0]?.totalScore, 59);
   }

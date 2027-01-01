@@ -9,12 +9,19 @@ export function normalizeExportedGradeSheet(
   sheet: ParsedSpreadsheetSheet,
 ): ParsedSpreadsheetSheet {
   const [first, second] = sheet.rows;
-  if (!first || !second || !["总评", "平时成绩表"].includes(sheet.name))
+  if (
+    !first ||
+    !second ||
+    !["总评", "平时成绩表", "总评成绩表"].includes(sheet.name)
+  )
     return sheet;
   const headers = parsedRowValues(first);
   const sub = parsedRowValues(second);
-  const regular = sheet.name === "平时成绩表";
-  const total = headers.lastIndexOf(regular ? "平时成绩" : "总评成绩");
+  const regular = sheet.name !== "总评";
+  const total =
+    regular && !headers.includes("总评成绩")
+      ? headers.lastIndexOf("平时成绩")
+      : headers.lastIndexOf("总评成绩");
   const status = headers.length - 1;
   if (
     headers[0] !== "学号" ||

@@ -51,7 +51,7 @@ test("两个入口分别说明成绩来源和导入影响，共用报告审核�
   assert.match(course, /boundGradebook\?\.gradeSummary/u);
   assert.match(course, /关联问卷|学生评价|问卷/u);
   assert.ok(standalone.includes("上传成绩文件"));
-  assert.match(standalone, /上传数据仅用于本次报告，不影响平台既有成绩/u);
+  assert.doesNotMatch(standalone, /当前支持 Python 程序设计课程/u);
   for (const source of [course, standalone]) {
     for (const token of [
       "progress",
@@ -74,6 +74,27 @@ test("两个入口分别说明成绩来源和导入影响，共用报告审核�
   ]) {
     assert.ok(editor.includes(token), token);
   }
+});
+
+test("独立报告提交后保留试算，返回核对仍校验输入签名", async () => {
+  const source = await readFile("components/quality-reports/standalone-workspace.tsx", "utf8");
+  const submitted = source.slice(source.indexOf("const nextReportId ="), source.indexOf("setStep(4)"));
+  assert.match(submitted, /setConfirmed\(false\)/u);
+  assert.doesNotMatch(submitted, /setPreviewKey|setCalculationPreview/u);
+  assert.match(source, /previewKey === currentSignature/u);
+  assert.match(source, /nextStep === 3 && isPreviewSynced/u);
+  assert.match(source, /stepGuard=\{stepGuard\}/u);
+});
+
+test("独立报告待补齐按钮与下一步定位同一字段", async () => {
+  const source = await readFile("components/quality-reports/standalone-workspace.tsx", "utf8");
+  for (const key of ["courseName", "term", "teacherName", "classroomName", "weights", "allocations"]) {
+    assert.ok(source.includes('data-standalone-field="' + key + '"'), key);
+  }
+  assert.match(source, /focusStandaloneField\(item.key\)/u);
+  assert.match(source, /focusStandaloneField\(step2MissingItems\[0\].key\)/u);
+  const survey = await readFile("components/quality-reports/survey-attainment-fields.tsx", "utf8");
+  assert.ok(survey.includes('data-standalone-field="survey"'));
 });
 
 test("审核统计只返回班级汇总数值", async () => {

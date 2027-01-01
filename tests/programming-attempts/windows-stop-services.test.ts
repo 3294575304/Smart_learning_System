@@ -82,6 +82,12 @@ test(
           throw "Expected $expected, stopped $stopped, waited for $waited"
         }
       }
+      $stopped.Clear()
+      $waited.Clear()
+      & .\deploy\windows-local\stop-repository-processes.ps1 -RepoRoot $root -SandboxHost 'test.invalid' -IncludeDevelopment -IncludePrismaStudio
+      if (($stopped -join ',') -ne '0,3,4,5,9' -or ($waited -join ',') -ne '0,3,4,5,9') {
+        throw "Unexpected Prisma preparation stops: $stopped"
+      }
     `;
     const result = spawnSync(
       "powershell.exe",

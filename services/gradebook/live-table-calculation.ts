@@ -528,7 +528,10 @@ export function computeLiveGradebookOutcomes(input: {
         }
 
         const numerator = active.reduce((sum, item, idx) => {
-          const compScore = student.components[item.componentId]?.score ?? 0;
+          // 与台账展示及总评采用的分项整数分保持一致。
+          const compScore = Math.ceil(
+            student.components[item.componentId]?.score ?? 0,
+          );
           return sum + compScore * (weights[idx] ?? 0);
         }, 0);
 

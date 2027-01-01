@@ -1,7 +1,7 @@
 "use client";
 import { useReportFigures } from "./report-figures";
 import { createPortal } from "react-dom";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useImperativeHandle, type Ref } from "react";
 import { EditorDialog } from "@/components/assignments/editor-dialog";
 import { TaskProgressStrip } from "@/components/ui/task-progress-strip";
 import type { ReportItem } from "./quality-report-workspace";
@@ -122,8 +122,12 @@ export function ReviewEditor({
   courseId,
   report,
   onExit,
+  onBack,
+  stepGuard,
   reviewActions,
 }: {
+  stepGuard?: Ref<() => boolean>;
+  onBack?: () => void;
   reviewActions?: HTMLDivElement | null;
   courseId: string | null;
   report: ReportItem;
@@ -157,6 +161,10 @@ export function ReviewEditor({
   const dirty =
     !complete &&
     (!!reviewComment || JSON.stringify(initial) !== JSON.stringify(draft));
+  useImperativeHandle(stepGuard, () => () => {
+    if (busy || lock.current) return false;
+    return !dirty || window.confirm("离开审核会丢失未定稿的修改及备注，确定离开吗？");
+  }, [busy, dirty]);
   useEffect(() => {
     top.current?.focus({ preventScroll: true });
     top.current?.scrollIntoView?.({ block: "start" });
@@ -195,12 +203,18 @@ export function ReviewEditor({
       lock.current = false;
     }
   };
+  const goBack = () => {
+    if (busy || lock.current) return;
+    if (onBack) onBack();
+    else void exit();
+  };
+  const backLabel = onBack ? "← 返回上一步" : "← 返回生成记录";
   if (!draft || !initial)
     return (
       <div className={panel}>
         初稿结构无效，请重新生成。{" "}
-        <button type="button" className={backPill} onClick={exit}>
-          ← 返回生成记录
+        <button type="button" className={backPill} onClick={goBack}>
+          {backLabel}
         </button>
       </div>
     );
@@ -352,9 +366,9 @@ export function ReviewEditor({
     <button
       type="button"
       className={backPill}
-      onClick={() => (dirty ? setDialog("leave") : void exit())}
+      onClick={() => (dirty ? setDialog("leave") : goBack())}
     >
-      ← 返回生成记录
+      {backLabel}
     </button>
   );
   const fail = error && (
@@ -723,13 +737,13 @@ export function ReviewEditor({
             </button>
           </div>
         )}
-        {dialog === "leave" && <p>返回记录会丢失未定稿的修改及备注。</p>}
+        {dialog === "leave" && <p>离开审核会丢失未定稿的修改及备注。</p>}
         <div className={row + " mt-4 justify-end"}>
           <button className={button} onClick={() => setDialog(null)}>
             {dialog === "leave" ? "继续审核" : "完成"}
           </button>
           {dialog === "leave" && (
-            <button className={primary} onClick={exit}>
+            <button className={primary} onClick={goBack}>
               放弃修改并返回
             </button>
           )}

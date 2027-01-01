@@ -232,6 +232,66 @@ test("表内实时计算与正式总评、课程目标达成度及导出 Excel �
   );
 });
 
+test("目标得分使用台账显示的向上取整分项，与正式计算一致", () => {
+  const components = [
+    { id: "a", name: "平时", weight: 10, enabled: true },
+    { id: "b", name: "作业", weight: 5, enabled: true },
+    { id: "c", name: "期中", weight: 5, enabled: true },
+    { id: "d", name: "实验", weight: 20, enabled: true },
+    { id: "e", name: "期末", weight: 60, enabled: true },
+  ];
+  const scores = [100, 96.5, 78.5, 100, 89.9];
+  const rates = [50, 60, 60, 50, 60];
+  const mappings = components.map((component, index) => ({
+    componentId: component.id,
+    outcomeId: "o",
+    allocationRate: rates[index]!,
+  }));
+  const live = computeLiveGradebookOutcomes({
+    sourcePublishedSyllabusStructureId: "s",
+    components,
+    outcomes: [
+      { id: "o", code: "OBJ-1", title: "目标", attainmentThreshold: 60 },
+    ],
+    mappings,
+    students: [
+      {
+        studentId: "s",
+        components: Object.fromEntries(
+          components.map((component, index) => [
+            component.id,
+            {
+              componentId: component.id,
+              status: "COMPLETE" as const,
+              score: scores[index]!,
+              displayScore: Math.ceil(scores[index]!),
+            },
+          ]),
+        ),
+      },
+    ],
+  });
+  const formal = calculateStudentOutcome(
+    components.map((component, index) => ({
+      componentId: component.id,
+      status: "COMPLETE",
+      score: String(scores[index]),
+    })),
+    components.map((component, index) => ({
+      componentId: component.id,
+      componentWeight: d(component.weight),
+      allocationRate: d(rates[index]!),
+    })),
+    d(60),
+  );
+  assert.equal(live.studentOutcomes.s?.o?.weightedScore, 52.68);
+  assert.equal(live.studentOutcomes.s?.o?.attainmentIndex, 0.9242);
+  assert.equal(
+    live.studentOutcomes.s?.o?.score?.toFixed(4),
+    formal.score?.toFixed(4),
+  );
+});
+
 test("缺少大纲课程目标或考核项目权重映射时主动返回提醒状态", () => {
   const noSyllabus = computeLiveGradebookOutcomes({
     sourcePublishedSyllabusStructureId: null,

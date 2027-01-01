@@ -710,7 +710,6 @@ export async function previewStandaloneQualityReport(
   const componentNameMap = new Map(
     source.components.map((c) => [c.code, c.name]),
   );
-  const collator = new Intl.Collator("zh-CN", { numeric: true });
   const ledgerRows = source.students
     .map((st, index) => {
       const { rowNumber, originalTotal } = gradeRows[index]!;
@@ -778,8 +777,7 @@ export async function previewStandaloneQualityReport(
         issueLabel,
         issueNote,
       };
-    })
-    .sort((a, b) => collator.compare(a.studentNo, b.studentNo));
+    });
   const ledger = {
     totalCount: ledgerRows.length,
     scoredCount: statistics.participantCount,

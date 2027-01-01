@@ -354,7 +354,7 @@ export function buildGradeWorkbook(
       "学号",
       "姓名",
       ...componentHeaders,
-      regular ? "平时成绩" : "总评成绩",
+      "总评成绩",
       ...outcomes.flatMap(({ code }) => [
         `课程目标 ${code.replace(/^OBJ-/iu, "")}`,
         "",
@@ -442,7 +442,7 @@ export function buildGradeWorkbook(
     ),
   );
   const totalSheet: Sheet = {
-    name: regular ? "平时成绩表" : "总评",
+    name: regular ? "总评成绩表" : "总评",
     rows: totalRows,
     headerRows,
     merges: outcomes.map((_, index) => {

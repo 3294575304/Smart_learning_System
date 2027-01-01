@@ -1,7 +1,8 @@
 param(
   [Parameter(Mandatory = $true)][string]$RepoRoot,
   [Parameter(Mandatory = $true)][string]$SandboxHost,
-  [switch]$IncludeDevelopment
+  [switch]$IncludeDevelopment,
+  [switch]$IncludePrismaStudio
 )
 
 $ErrorActionPreference = "Stop"
@@ -21,6 +22,10 @@ if ($IncludeDevelopment) {
 } else {
   $entries += $next + 'start\s+-H\s+(?:127\.0\.0\.1\s+-p\s+\d+|::1\s+-p\s+3000)'
 }
+if ($IncludePrismaStudio) {
+  # Relative Studio entries must also load this repository's engine before stopping.
+  $entries += 'node_modules\\prisma\\build\\index\.js"?\s+studio'
+}
 # Match the script argument, not a path passed to some other Node program.
 $nodePrefix = '^\s*(?:"[^"]+"|\S+)\s+(?:--[\w-]+(?:=\S+)?\s+)*"?'
 $entryPattern = '(?:' + ($entries -join '|') + ')(?:\s|$)'
@@ -38,7 +43,7 @@ foreach ($process in $processes) {
       }
       $checkEngine = $true
     }
-  } elseif ($process.Name -ne "ssh.exe" -or
+  } elseif ($IncludePrismaStudio -or $process.Name -ne "ssh.exe" -or
             $commandLine -notlike "*-L 18788:127.0.0.1:8788*" -or
             $commandLine -notlike "*root@$SandboxHost*") {
     continue

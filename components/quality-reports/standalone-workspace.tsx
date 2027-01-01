@@ -71,6 +71,7 @@ export function StandaloneQualityReportWorkspace({
   const [showStep2Errors, setShowStep2Errors] = useState(false);
   const [step3ConfirmOpen, setStep3ConfirmOpen] = useState(false);
   const [reviewTab, setReviewTab] = useState<"ledger" | "preview">("ledger");
+  const stepGuard = useRef<(() => boolean) | null>(null);
   const [ledgerFilter, setLedgerFilter] = useState<
     "all" | "difference" | "normal" | "special" | "issue" | "fail"
   >("all");
@@ -407,19 +408,6 @@ export function StandaloneQualityReportWorkspace({
     );
   }
 
-  function balanceOutcomeAllocations() {
-    if (!outcomes.length || !components.length) return;
-    const shares = splitEqually(outcomes.length);
-    setOutcomes((current) =>
-      current.map((item, idx) => ({
-        ...item,
-        allocations: Object.fromEntries(
-          components.map((part) => [part.code, shares[idx] ?? 0]),
-        ),
-      })),
-    );
-  }
-
   // 实时校验指标
   const weightSum = useMemo(
     () =>
@@ -661,7 +649,7 @@ export function StandaloneQualityReportWorkspace({
       if (!allocationsValid) {
         setStep(2);
         throw new Error(
-          "请先在第 2 步确认每项成绩在各课程目标中的分配合计为 100%（可点「一键按目标均分」）。",
+          "请先在第 2 步确认每项成绩在各课程目标中的分配合计为 100%。",
         );
       }
       if (surveyMode === "UPLOAD" && !surveyFile) {
@@ -713,7 +701,8 @@ export function StandaloneQualityReportWorkspace({
       setSuccess(
         "AI 报告生成任务已提交！正在第 4 步等待初稿就绪，完成后将自动进入全文审核。",
       );
-      setPreviewKey("");
+      // 提交只消耗本次确认，试算是否有效仍由输入签名决定。
+      setConfirmed(false);
       setExpandedReviewId(nextReportId);
       setPendingGenerationId(nextReportId);
       await loadReports();
@@ -774,7 +763,8 @@ export function StandaloneQualityReportWorkspace({
         target instanceof HTMLTextAreaElement ||
         target instanceof HTMLSelectElement
           ? target
-          : target.querySelector<HTMLElement>("input, select, button");
+          : target.querySelector<HTMLElement>("input:invalid, select:invalid") ??
+            target.querySelector<HTMLElement>("input, select, button");
       focusable?.focus({ preventScroll: true });
     });
   }
@@ -838,9 +828,6 @@ export function StandaloneQualityReportWorkspace({
             ) : null}
           </button>
         </div>
-        <p className="text-xs text-slate-500">
-          当前支持 Python 程序设计课程 · 上传数据仅用于本次报告，不影响平台既有成绩
-        </p>
       </div>
 
       {error ? (
@@ -871,11 +858,16 @@ export function StandaloneQualityReportWorkspace({
             canAdvanceStep2={Boolean(gradePreview && templateReady)}
             canAdvanceStep3={Boolean(isPreviewSynced)}
             onStepClick={(nextStep) => {
+              if (step === 4) {
+                if (stepGuard.current && !stepGuard.current()) return;
+                setSuccess("");
+              }
               if (nextStep === 1) {
                 setStep(1);
               } else if (nextStep === 2 && gradePreview && templateReady) {
                 setStep(2);
               } else if (nextStep === 3 && isPreviewSynced) {
+                setReviewTab("ledger");
                 setStep(3);
               }
             }}
@@ -897,6 +889,11 @@ export function StandaloneQualityReportWorkspace({
             onLocate={kind=>{
               const row=liveRows.find(r=>r[kind]);
               if(!row)return;
+              if (step === 4) {
+                if (stepGuard.current && !stepGuard.current()) return;
+                setSuccess("");
+                setStep(3);
+              }
               setLedgerFilter("all");setLedgerQuery("");setReviewTab("ledger");
               requestAnimationFrame(()=>document.getElementById("ledger-"+row.rowNumber)?.scrollIntoView({block:"center"}));
             }}>
@@ -1418,7 +1415,7 @@ value={courseInfo.term}
                         班级 <span className="text-red-600">*</span>
                       </span>
                       <input
-                        data-standalone-field="className"
+                        data-standalone-field="classroomName"
                         className={`${inputClass} ${
                           showStep2Errors && !courseInfo.classroomName.trim()
                             ? "border-rose-400 ring-2 ring-rose-100"
@@ -1760,44 +1757,6 @@ onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>changeComponent
                             <p className="text-xs text-slate-500">
                               每一列（每项成绩）在所有目标中的分配比例须合计 100%，底行实时校验。
                             </p>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={balanceOutcomeAllocations}
-                              className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-medium text-sky-800 hover:bg-sky-100"
-                            >
-                              <Sparkles className="size-3.5" />
-                              一键按目标均分
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setOutcomes((current) => [
-                                  ...current.map((item) => ({
-                                    ...item,
-                                    allocations: Object.fromEntries(
-                                      components.map((part) => [
-                                        part.code,
-                                        item.allocations[part.code] ??
-                                          (current.length === 1 ? 100 : 0),
-                                      ]),
-                                    ),
-                                  })),
-                                  {
-                                    code: `CO${current.length + 1}`,
-                                    title: `课程目标 ${current.length + 1}`,
-                                    description: "",
-                                    threshold: 60,
-                                    allocations: {},
-                                  },
-                                ])
-                              }
-                              className={secondaryBtnClass}
-                            >
-                              <Plus className="size-3.5" />
-                              添加目标
-                            </button>
                           </div>
                         </div>
 
@@ -2211,7 +2170,7 @@ onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>changeComponent
                                     原表行号
                                   </th>
                                   <th className="border-b border-slate-200 px-3 py-2 font-semibold whitespace-nowrap">
-                                    学号 ↑
+                                    学号
                                   </th>
                                   <th className="border-b border-slate-200 px-3 py-2 font-semibold whitespace-nowrap">
                                     姓名
@@ -2615,8 +2574,16 @@ onKeyDown={event=>completePlaceholderExampleOnTab(event,example=>changeComponent
                     return (
                       <ReviewEditor
                         key={pendingReport.id}
+                        stepGuard={stepGuard}
                         report={pendingReport}
                         courseId={null}
+                        onBack={() => {
+                          setPendingGenerationId(null);
+                          setExpandedReviewId(null);
+                          setSuccess("");
+                          setReviewTab("ledger");
+                          setStep(3);
+                        }}
                         onExit={async (approved) => {
                           if (approved) {
                             await loadReports();

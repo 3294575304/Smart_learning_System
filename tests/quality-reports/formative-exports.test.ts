@@ -76,8 +76,8 @@ function render(synced: boolean) {
 test("一键生成的两张表均导出全班，平时成绩无分项筛选", () => {
   const html = render(true);
   assert.match(html, /全班 Excel（32 人）/u);
-  assert.match(html, /导出教学目标达成度表/u);
-  assert.match(html, /导出平时成绩表/u);
+  assert.match(html, /导出课程目标达成度表/u);
+  assert.match(html, /导出总评成绩表/u);
   assert.match(html, /全部考核分项的原权重/u);
   assert.doesNotMatch(html, /checkbox|<button[^>]* disabled=/u);
 });

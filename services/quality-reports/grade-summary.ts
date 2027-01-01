@@ -25,7 +25,7 @@ export function weightedTotal(
     return null;
   return Number(
     components
-      .reduce((sum, c) => sum + Number(scores[c.code]) * c.weight, 0)
+      .reduce((sum, c) => sum + Math.ceil(Number(scores[c.code])) * c.weight, 0)
       .toFixed(2),
   );
 }

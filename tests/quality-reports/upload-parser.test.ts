@@ -164,7 +164,7 @@ test("上传成绩工作簿使用正式版式，保留小数并按学号填入�
   const sheet = xmlEntry(workbook, "xl/worksheets/sheet1.xml");
   assert.match(sheet, /<mergeCell ref="I1:J1"\/>/u);
   assert.doesNotMatch(sheet, /加权计算参考|总评说明/u);
-  assert.match(sheet, /<c r="J3" s="9"><v>0\.9625<\/v>/u);
+  assert.match(sheet, /<c r="J3" s="9"><v>0\.97<\/v>/u);
   const parsed = parseUploadedGradeWorkbook("xlsx", workbook);
   assert.equal(parsed.students[0]?.componentScores.final, 96.25);
   assert.equal(parsed.students[0]?.componentScores.assignment, 76.6667);

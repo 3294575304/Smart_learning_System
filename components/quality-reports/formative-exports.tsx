@@ -8,7 +8,7 @@ import {
   standaloneSecondaryBtnClass,
 } from "./standalone-workspace-types";
 
-const labels = { attainment: "教学目标达成度表", regular: "平时成绩表" };
+const labels = { attainment: "课程目标达成度表", regular: "总评成绩表" };
 
 async function downloadTable(body: FormData, format: Format) {
   const response = await fetch(`${STANDALONE_REPORT_BASE}/export`, {

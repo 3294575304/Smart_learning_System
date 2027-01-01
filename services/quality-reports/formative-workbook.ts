@@ -9,9 +9,5 @@ export function buildFormativeWorkbook(
   source: QualityReportSourceSnapshot,
   format: FormativeExport,
 ) {
-  const collator = new Intl.Collator("zh-CN", { numeric: true });
-  const students = [...source.students].sort((a, b) =>
-    collator.compare(a.studentNo, b.studentNo),
-  );
-  return buildGradeWorkbook({ ...source, students }, format);
+  return buildGradeWorkbook(source, format);
 }

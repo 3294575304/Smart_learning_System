@@ -46,7 +46,7 @@ export async function exportStandaloneGrades(
     survey,
   );
   const data = buildFormativeWorkbook(source, format);
-  const label = format === "attainment" ? "教学目标达成度表" : "平时成绩表";
+  const label = format === "attainment" ? "课程目标达成度表" : "总评成绩表";
   const prefix = [source.course.name, source.classroom.name]
     .map((part) =>
       Array.from(part.replace(/[\\/:*?"<>|\p{Cc}]/gu, "_"))

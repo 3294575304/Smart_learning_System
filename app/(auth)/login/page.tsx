@@ -78,7 +78,7 @@ export default async function LoginPage() {
               Reserved.
             </p>
             <p>
-              南京信息工程大学　<span>计算机学院、软件学院</span>　
+              南京信息工程大学　<span>计算机学院</span>　
               <span>AIS 课题组</span>
             </p>
             <p>
