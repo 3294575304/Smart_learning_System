@@ -719,7 +719,15 @@ export function StandaloneQualityReportWorkspace({
   }
 
   const syllabusResult = syllabusJob?.result ?? null;
+  const syllabusProgress = useReportProgress(
+    syllabusJob?.jobId ?? null,
+    syllabusJob
+      ? { status: syllabusJob.status, backgroundJob: syllabusJob }
+      : undefined,
+    true,
+  );
   const syllabusParsing = Boolean(
+    (syllabusJob?.status === "SUCCEEDED" && !syllabusProgress.ready) ||
     syllabusBusy ||
       (syllabusJob && ["PENDING", "RUNNING"].includes(syllabusJob.status)),
   );
@@ -1074,7 +1082,14 @@ export function StandaloneQualityReportWorkspace({
                     {syllabusParsing ? (
                       <AiTaskProgressCard
                         title="AI 正在解析教学大纲"
-                        progress={Math.max(10, syllabusJob?.progress ?? 10)}
+                        progress={syllabusProgress.value}
+                        statusLabel={
+                          syllabusProgress.value === 100
+                            ? "教学大纲解析完成"
+                            : syllabusBusy
+                              ? "正在上传教学大纲"
+                              : "大纲解析 · 预估进度"
+                        }
                         stages={[
                           "读取文档结构",
                           "提取课程信息",

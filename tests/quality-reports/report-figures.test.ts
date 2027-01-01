@@ -22,6 +22,11 @@ test("审核稿按目标编码定位，缺图和模板顺序变化不影响后�
 test("后台进度分段返回时逐点推进，只有成功才允许走到满格", async () => {
   const { reportTickDelay } =
     await import("../../components/quality-reports/use-report-progress");
+  for (let value = 0; value < 98; value++) {
+    assert.ok((reportTickDelay(value, 10, false, true) ?? 0) > 0);
+  }
+  assert.equal(reportTickDelay(98, 10, false, true), null);
+  assert.equal(reportTickDelay(98, 100, true, true), 16);
   assert.equal(reportTickDelay(12, 90, false), 45);
   assert.equal(reportTickDelay(39, 12, false), null);
   assert.equal(reportTickDelay(89, 40, false), null);
