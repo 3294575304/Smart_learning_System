@@ -2,7 +2,7 @@
 :root[data-teacher-route],
 [data-workspace-theme="staff"] {
   --font-sans:
-    var(--font-teacher-inter), var(--font-teacher-noto-sc), "PingFang SC",
+    "Inter Variable", "Noto Sans SC Variable", "PingFang SC",
     "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --font-mono:
     var(--font-teacher-mono), ui-monospace, SFMono-Regular, Menlo, Monaco,

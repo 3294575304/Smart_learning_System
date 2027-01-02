@@ -51,6 +51,8 @@
     "@codemirror/language": "^6.13.1",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.43.15",
+    "@fontsource-variable/inter": "6.0.3",
+    "@fontsource-variable/noto-sans-sc": "6.0.2",
     "@hookform/resolvers": "^5.2.2",
     "@lezer/highlight": "^1.2.5",
     "@napi-rs/canvas": "0.1.100",

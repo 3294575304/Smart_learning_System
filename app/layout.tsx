@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Inter, Noto_Sans_SC } from "next/font/google";
 import localFont from "next/font/local";
 import { Suspense, type ReactNode } from "react";
 import { CRYPTO_UUID_INIT } from "@/lib/crypto-uuid";
@@ -7,6 +6,9 @@ import { TEACHER_THEME_INIT } from "@/lib/teacher-route-theme";
 import { TeacherRouteTheme } from "@/components/dashboard/teacher-route-theme";
 import { FormValidationFeedback } from "@/components/ui/form-validation-feedback";
 
+// 字体随依赖安装，生产构建无需访问 Google Fonts。
+import "@fontsource-variable/inter";
+import "@fontsource-variable/noto-sans-sc";
 import "./globals.css";
 // 共用尺寸与控件先加载，学生配色最后覆盖，所有规则仍限定在学生角色。
 import "./teacher-theme.css";
@@ -21,20 +23,6 @@ import "./workspace-select-menu.css";
 import "./question-cards.css";
 import "./card-radius.css";
 import "./student-dialogs.css";
-
-const teacherInter = Inter({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-teacher-inter",
-  display: "swap",
-});
-
-const teacherNotoSansSc = Noto_Sans_SC({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-teacher-noto-sc",
-  display: "swap",
-});
 
 const teacherJetBrainsMono = localFont({
   src: "./fonts/jetbrains-mono-latin-wght-normal.woff2",
@@ -57,7 +45,7 @@ export default function RootLayout({ children }: RootLayoutProps) {
     <html
       lang="zh-CN"
       suppressHydrationWarning
-      className={`${teacherInter.variable} ${teacherNotoSansSc.variable} ${teacherJetBrainsMono.variable}`}
+      className={teacherJetBrainsMono.variable}
     >
       <head>
         <script
