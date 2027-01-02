@@ -501,8 +501,17 @@
   margin-top: 22px;
   border-top: 1px solid #edf0f2;
   padding-top: 16px;
+}
+
+.adminEntry,
+.credits {
   color: #84919b;
   font-size: 12px;
+}
+
+.credits {
+  margin-top: 8px;
+  text-align: center;
 }
 
 .adminLink:hover {
