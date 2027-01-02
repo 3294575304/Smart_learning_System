@@ -5,8 +5,10 @@ import {
   BookOpen,
   Building2,
   ClipboardList,
+  FileChartColumn,
   FileQuestion,
   GraduationCap,
+  Presentation,
   ShieldCheck,
   Users,
 } from "lucide-react";
@@ -22,12 +24,14 @@ function Stat({
   label,
   value,
   hint,
+  unit,
   compact = false,
 }: {
   icon: LucideIcon;
   label: string;
   value: string;
   hint: string;
+  unit?: string;
   compact?: boolean;
 }) {
   return (
@@ -35,7 +39,7 @@ function Stat({
       className={
         compact
           ? "grid grid-cols-[1fr_auto] gap-1 py-3 sm:grid-cols-[7rem_1fr_auto] sm:items-center"
-          : "flex min-w-0 flex-col gap-1 px-4 py-4 lg:py-1 xl:px-5"
+          : "flex min-w-0 flex-col gap-1 bg-white px-4 py-4 xl:px-5"
       }
     >
       <div className="flex items-center gap-1.5 text-[13px] font-medium text-slate-600">
@@ -46,10 +50,17 @@ function Stat({
         className={
           compact
             ? "text-base font-bold text-slate-900 tabular-nums sm:col-start-3 sm:row-start-1"
-            : "text-[26px] font-bold text-slate-900 tabular-nums"
+            : unit
+              ? "text-3xl font-bold text-slate-900 tabular-nums"
+              : "text-xl font-semibold text-slate-800 tabular-nums"
         }
       >
         {value}
+        {unit && (
+          <span className="ml-1.5 text-sm font-medium text-slate-500">
+            {unit}
+          </span>
+        )}
       </strong>
       <div
         className={
@@ -74,6 +85,7 @@ const roleColors: Record<Role, string> = {
 
 export function SuperAdminOverview({ data }: { data: SuperAdminOverviewData }) {
   const admins = data.users.roles.find((item) => item.role === Role.ADMIN);
+  const teachers = data.users.roles.find((item) => item.role === Role.TEACHER);
   const updatedAt = new Date(data.generatedAt).toLocaleString("zh-CN", {
     timeZone: "Asia/Shanghai",
     hour12: false,
@@ -83,7 +95,7 @@ export function SuperAdminOverview({ data }: { data: SuperAdminOverviewData }) {
       <div>
         <PageHeader
           title="平台运行概览"
-          description="查看学校接入、账号规模与教学资源的当前情况。"
+          description="查看全平台高校接入、教师使用和教学质量报告生成情况。"
           actions={<RefreshOverview />}
         />
         <p className="text-muted-foreground mt-3 text-xs">
@@ -93,13 +105,28 @@ export function SuperAdminOverview({ data }: { data: SuperAdminOverviewData }) {
 
       <section
         aria-label="平台核心指标"
-        className="grid grid-cols-1 divide-y rounded-xl border bg-white sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-y-0 lg:py-4 sm:[&>div:nth-child(2n)]:border-l"
+        className="grid gap-px overflow-hidden rounded-xl border bg-slate-200 md:grid-cols-3"
       >
         <Stat
           icon={Building2}
-          label="已绑定管理员的学校"
-          value={number(data.schools.inUse)}
-          hint={`已登记 ${number(data.schools.total)} 所 · 其中已暂停 ${number(data.schools.paused)} 所`}
+          label="已登记高校"
+          value={number(data.schools.total)}
+          unit="所"
+          hint={`已绑定管理员 ${number(data.schools.inUse)} 所 · 已暂停 ${number(data.schools.paused)} 所`}
+        />
+        <Stat
+          icon={Presentation}
+          label="近 7 天登录教师"
+          value={number(data.users.teachersLoggedInLast7Days)}
+          unit="人"
+          hint={`覆盖 ${number(data.schools.withTeacherLoginsLast7Days)} 所高校 · 全平台教师账号 ${number(teachers?.total ?? 0)} 个`}
+        />
+        <Stat
+          icon={FileChartColumn}
+          label="累计生成教学质量报告"
+          value={number(data.teaching.generatedQualityReports)}
+          unit="份"
+          hint="按报告编号去重，含成功生成后删除的报告"
         />
         <Stat
           icon={ShieldCheck}

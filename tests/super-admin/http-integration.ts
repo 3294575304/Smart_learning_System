@@ -6,6 +6,12 @@ import { resolve } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { PrismaClient, Role } from "@prisma/client";
 import { SESSION_COOKIE_NAME } from "@/services/auth/constants";
+import { hashPasswordCore } from "@/services/auth/password-core";
+import {
+  beijingDay,
+  getUsageRange,
+  recentDays,
+} from "@/services/super-admin/usage-range";
 import type {
   WorkbenchData,
   WorkbenchPage,
@@ -125,6 +131,129 @@ async function activate(account: Issued) {
   return active;
 }
 
+async function checkOverview(authorized: string, forbidden: string) {
+  const getPage = (cookie: string) =>
+    fetch(origin + "/super-admin", {
+      headers: { cookie },
+      redirect: "manual",
+    });
+  const guest = await getPage("");
+  assert.equal(guest.status, 307);
+  assert.ok(guest.headers.get("location")?.includes("/admin-login"));
+  const denied = await getPage(forbidden);
+  assert.ok(!(await denied.text()).includes("平台核心指标"));
+
+  async function readMetrics() {
+    const response = await getPage(authorized);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    const section = html.match(
+      /<section aria-label="平台核心指标"[^>]*>([\s\S]*?)<\/section>/,
+    )?.[1];
+    assert.ok(section, "超级管理员首页缺少平台核心指标");
+    const text = section.replace(/<[^>]*>/g, "").replace(/[,\s]/g, "");
+    function count(label: string) {
+      const match = text.match(new RegExp(label + "(\\d+)"));
+      assert.ok(match, "未显示" + label);
+      return Number(match[1]);
+    }
+    return {
+      schools: count("已登记高校"),
+      teachers: count("近7天登录教师"),
+      covered: count("覆盖"),
+      accounts: count("全平台教师账号"),
+      reports: count("累计生成教学质量报告"),
+    };
+  }
+
+  const before = await readMetrics();
+  const { id: schoolId } = await prisma.school.create({
+    data: { name: "概览测试高校" + suffix, key: suffix },
+  });
+  const now = new Date();
+  const { start } = getUsageRange(recentDays(beijingDay(now), 7));
+  const passwordHash = await hashPasswordCore(randomBytes(24).toString("hex"));
+  const teacher = {
+    role: Role.TEACHER,
+    schoolId,
+    passwordHash,
+    lastLoginAt: now,
+  };
+  const { id: requestedById } = await prisma.user.create({ data: teacher });
+  await prisma.user.createMany({
+    data: [
+      { ...teacher, lastLoginAt: start },
+      { ...teacher, lastLoginAt: new Date(start.getTime() - 1) },
+      { ...teacher, lastLoginAt: null },
+      { ...teacher, deletedAt: now },
+      { ...teacher, role: Role.STUDENT },
+    ],
+  });
+  const report = (versionNumber: number) => ({
+    requestedById,
+    sourceType: "UPLOAD" as const,
+    versionNumber,
+    standaloneVersion: versionNumber,
+    standaloneKey: randomBytes(32).toString("hex"),
+    inputFingerprint: randomBytes(32).toString("hex"),
+    templateVersion: "v1",
+    templateChecksumSha256: "b".repeat(64),
+    calculationRuleVersion: "v1",
+    promptVersion: "v1",
+    sourceSnapshotJson: {},
+  });
+  const generated = await prisma.courseQualityReport.create({
+    data: { ...report(1), status: "SUCCEEDED", aiStatus: "FALLBACK" },
+  });
+  await prisma.courseQualityReport.createMany({
+    data: [
+      { ...report(2), status: "SUCCEEDED" },
+      { ...report(3), status: "QUEUED" },
+      { ...report(4), status: "PROCESSING" },
+      { ...report(5), status: "FAILED" },
+    ],
+  });
+  const audit = {
+    actorId: requestedById,
+    targetId: generated.id,
+    targetType: "QUALITY_REPORT" as const,
+    summary: "概览测试",
+  };
+  await prisma.auditLog.createMany({
+    data: [
+      { ...audit, action: "QUALITY_REPORT_GENERATED" },
+      { ...audit, action: "QUALITY_REPORT_DOWNLOADED" },
+      {
+        ...audit,
+        targetId: suffix,
+        action: "QUALITY_REPORT_DELETED",
+        beforeData: { status: "FAILED" },
+      },
+    ],
+  });
+  const expected = {
+    schools: before.schools + 1,
+    teachers: before.teachers + 2,
+    covered: before.covered + 1,
+    accounts: before.accounts + 4,
+    reports: before.reports + 2,
+  };
+  assert.deepEqual(await readMetrics(), expected);
+  await prisma.courseQualityReport.delete({ where: { id: generated.id } });
+  await prisma.auditLog.create({
+    data: {
+      ...audit,
+      action: "QUALITY_REPORT_DELETED",
+      beforeData: { status: "SUCCEEDED" },
+    },
+  });
+  assert.deepEqual(
+    await readMetrics(),
+    expected,
+    "删除报告后累计生成数应保持不变",
+  );
+}
+
 async function exercise() {
   const [actor, other] = await Promise.all(
     [Role.SUPER_ADMIN, Role.ADMIN].map((role) =>
@@ -141,6 +270,7 @@ async function exercise() {
   );
   const authorized = await session(actor.id),
     forbidden = await session(other.id);
+  await checkOverview(authorized, forbidden);
   const reload = () => call<WorkbenchData>(directory, authorized, 200);
   await call(directory, "", 401);
   await call(directory, forbidden, 403);

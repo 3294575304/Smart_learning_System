@@ -14,9 +14,9 @@ const SCHOOL_LOGO_KEY_PATTERN = /^school-logos\/[0-9a-f-]+\.(png|jpg|webp)$/;
 export async function getApplicationShowcase() {
   await requireAuthenticatedUser([Role.SUPER_ADMIN]);
   // 与合作学校目录一致，教师注册产生的学校也可能尚未绑定管理员。
-  const schools = await prisma.$transaction(
-    async (tx) =>
-      withSchoolCounts(
+  const { schools, generatedReports } = await prisma.$transaction(
+    async (tx) => ({
+      schools: await withSchoolCounts(
         tx,
         await tx.school.findMany({
           orderBy: [{ name: "asc" }, { id: "asc" }],
@@ -32,6 +32,10 @@ export async function getApplicationShowcase() {
           },
         }),
       ),
+      generatedReports: await tx.courseQualityReport.count({
+        where: { status: "SUCCEEDED" },
+      }),
+    }),
     { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
   );
   return {
@@ -52,6 +56,7 @@ export async function getApplicationShowcase() {
         studentCount: school.studentCount,
       })),
     ),
+    generatedReports,
     generatedAt: new Date().toISOString(),
   };
 }

@@ -204,6 +204,19 @@
   color: var(--showcase-soft);
   font-size: 11px;
 }
+.accountCounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--showcase-muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.accountCounts b {
+  color: var(--showcase-accent-strong);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
 .metric > svg {
   width: 18px;
   height: 18px;

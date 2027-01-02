@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   BarChart3,
   Building2,
+  FileText,
   Globe2,
   GraduationCap,
   MapPin,
@@ -17,7 +18,6 @@ import {
   Minimize2,
   RefreshCw,
   Search,
-  ShieldCheck,
 } from "lucide-react";
 import { ChinaMap } from "./china-map";
 import type { ApplicationShowcaseData } from "@/services/super-admin/showcase";
@@ -189,13 +189,6 @@ export function ApplicationShowcase({
             note: "含已暂停 " + format(data.pausedSchools) + " 所",
           },
           {
-            label: "已绑定管理员",
-            value: data.boundSchools,
-            unit: "所",
-            icon: ShieldCheck,
-            note: format(data.totalSchools - data.boundSchools) + " 所待绑定",
-          },
-          {
             label: "覆盖地区",
             value: data.coveredProvinces,
             unit: "/ 34",
@@ -209,11 +202,23 @@ export function ApplicationShowcase({
             value: data.totalLearners,
             unit: "人",
             icon: GraduationCap,
-            note:
-              "教师 " +
-              format(data.totalTeachers) +
-              " · 学生 " +
-              format(data.totalStudents),
+            note: (
+              <span className={styles.accountCounts}>
+                <span>
+                  学生 <b>{format(data.totalStudents)}</b> 人
+                </span>
+                <span>
+                  教师 <b>{format(data.totalTeachers)}</b> 人
+                </span>
+              </span>
+            ),
+          },
+          {
+            label: "教学质量报告",
+            value: data.generatedReports,
+            unit: "篇",
+            icon: FileText,
+            note: "累计成功生成",
           },
         ].map(({ label, value, unit, icon: Icon, note }) => (
           <article className={styles.metric} key={label}>
